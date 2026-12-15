@@ -938,7 +938,7 @@ window.__P=[{"num":1,"code":"LR03TOPK20","codes":["LR03TOPK20"],"var":[],"desc":
    ===================================================================== */
 'use strict';
 (()=>{
-const APP_VER='5.2.1';
+const APP_VER='5.2.2';
 const STATUSES=['Borrador','Pendiente','Enviado','Recibido','Preparado'];
 
 /* ============================ 1. UTILIDADES ============================ */
@@ -1707,7 +1707,10 @@ function docOptions(o){
     <div class="small muted" style="margin-bottom:6px">Vista previa · PDF Cliente</div>
     ${previewSheet(D)}`;
     $('oOf').onclick=()=>pdfStep('oficina');$('oCl').onclick=()=>pdfStep('cliente');
-    $('oXl').onclick=()=>{try{download(mkX(),D.base+'.xlsx');toast('Excel descargado')}catch(e){console.error(e);toast('No se pudo crear el Excel',{bad:1})}};
+    $('oXl').onclick=async()=>{let x;try{x=mkX()}catch(e){console.error(e);toast('No se pudo crear el Excel',{bad:1});return}
+      const f=toFile(x,D.base+'.xlsx',XLST);
+      if(f&&navigator.canShare&&navigator.canShare({files:[f]})){const r=await shareFiles([f],`Pedido ${D.num} · ${D.cliente}`);if(r==='ok'||r==='cancel')return}
+      download(x,D.base+'.xlsx');toast('Excel descargado')};
     $('dTxt').onclick=async()=>{try{await navigator.clipboard.writeText(orderText(o));toast('Texto copiado')}catch(e){toast('No se pudo copiar',{bad:1})}};
     if($('dSend'))$('dSend').onclick=async()=>{$('dSend').disabled=true;await sendOrder(o,{pdf:mk('oficina'),xls:mkX(),D});$('dSend').disabled=false;refresh()};
     qsa('#dStSeg button').forEach(b=>b.onclick=async()=>{const s=b.dataset.s;
@@ -1718,14 +1721,14 @@ function docOptions(o){
   const pdfStep=k=>{
     let blob;try{blob=mk(k)}catch(e){console.error(e);toast('No se pudo crear el PDF',{bad:1});return}
     const name=F[k],OF=k==='oficina',file=toFile(blob,name,PDFT);
-    download(blob,name);
     const can=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
+    let shareP=null;if(can)shareP=shareFiles([file],`Pedido ${D.num} · ${D.cliente}`);else download(blob,name);
     $('dBody').innerHTML=`<button class="btn sm ghost" id="pBack">${DOCICO.back}Volver a las opciones</button>
-    <div class="dstep ${OF?'of':'cl'}"><span class="di">${OF?DOCICO.of:DOCICO.cl}</span><div><b style="display:block">${OF?'PDF Oficina descargado':'PDF Cliente descargado'}</b><div class="dtag ${OF?'pr':'np'}" style="margin:4px 0">${OF?'CON PRECIOS · USO INTERNO':'SIN PRECIOS · PARA EL CLIENTE'}</div><div class="small muted" style="overflow-wrap:anywhere">${esc(name)}</div></div></div>
+    <div class="dstep ${OF?'of':'cl'}"><span class="di">${OF?DOCICO.of:DOCICO.cl}</span><div><b style="display:block">${OF?'PDF Oficina':'PDF Cliente'}${can?'':' descargado'}</b><div class="dtag ${OF?'pr':'np'}" style="margin:4px 0">${OF?'CON PRECIOS · USO INTERNO':'SIN PRECIOS · PARA EL CLIENTE'}</div><div class="small muted" style="overflow-wrap:anywhere">${esc(name)}</div></div></div>
     ${OF?'<div class="small" style="color:#8a6516;margin:10px 0 0">⚠ Este documento lleva precios. No lo envíes al cliente: para él usa «PDF Cliente».</div>':''}
     <div class="docbtns" style="margin-top:12px">
-      <button class="btn ${OF?'pri':'gold'}" id="pWa">${ICON.wa}Enviar por WhatsApp · ${OF?'PDF Oficina':'PDF Cliente'}</button>
-      <button class="btn" id="pDl">${ICON.dl}Descargar otra vez</button>
+      <button class="btn ${OF?'pri':'gold'}" id="pWa">${ICON.wa}${can?'Compartir otra vez':'Enviar por WhatsApp'}</button>
+      <button class="btn" id="pDl">${ICON.dl}Descargar</button>
       <button class="btn" id="pOpen">${ICON.eye}Abrir PDF</button>
     </div>
     <div id="pHelp"></div>`;
@@ -1738,6 +1741,8 @@ function docOptions(o){
       const r=await shareFiles([file],`Pedido ${D.num} · ${D.cliente}`);
       if(r==='fail'||r==='unsupported'){download(blob,name);help()}
     };
+    if(shareP)shareP.then(r=>{if(r==='fail'||r==='unsupported'){download(blob,name);help()}});
+    else help();
   };
   home();
 }
