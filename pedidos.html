@@ -335,6 +335,15 @@ dialog::backdrop{background:rgba(9,15,35,.55);backdrop-filter:blur(2px)}
 .sheet table.rv td:nth-child(2){overflow-wrap:break-word;word-break:normal;min-width:110px}
 @media (max-width:640px){.sheet table.rv th,.sheet table.rv td{padding:6px 6px;font-size:12px}.sheet table.rv .q{width:auto}.rv-tot{flex-wrap:wrap}}
 @media (max-width:640px){.sheet table.rv th:nth-child(3),.sheet table.rv td:nth-child(3){display:none}.df{flex-wrap:wrap}}
+
+.line label.lpr{cursor:text;gap:4px;padding:2px 4px 2px 8px}
+.line .lpr input{width:66px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;padding:3px 2px;text-align:right;outline:none;border-radius:5px}
+.line .lpr input:focus{background:var(--surface2)}
+.line .lpr s{margin-left:4px}
+.pvprice{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.pvnp{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink3)}
+.pvnp input{width:82px;min-height:34px;border:1px dashed var(--line2);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;padding:4px 8px;text-align:right}
+.pvnp input:focus{outline:2px solid var(--navy2);border-style:solid}
 </style>
 </head>
 <body>
@@ -929,7 +938,7 @@ window.__P=[{"num":1,"code":"LR03TOPK20","codes":["LR03TOPK20"],"var":[],"desc":
    ===================================================================== */
 'use strict';
 (()=>{
-const APP_VER='5.2.0';
+const APP_VER='5.2.1';
 const STATUSES=['Borrador','Pendiente','Enviado','Recibido','Preparado'];
 
 /* ============================ 1. UTILIDADES ============================ */
@@ -998,6 +1007,7 @@ const canSurt=p=>true;
 const SURT_TXT=' - (SURTIDO DE COLORES)';
 const modOf=l=>l.code+(l.surt?SURT_TXT:'');
 const hasPr=l=>l.pr!=null&&isFinite(l.pr);
+const numES=v=>(Math.round(v*100)/100).toFixed(2).replace('.',',');
 const eurN=v=>(Math.round(v*100)/100).toFixed(2).replace('.',',')+' €';
 const SRC_NAME={G:'Cat. general',N:'Novedades',R:'Relojería'};
 const codesOf=p=>p.codes&&p.codes.length?p.codes:[p.code];
@@ -1115,17 +1125,18 @@ function previewHTML(p){
   return `<div class="pv"><img class="ph" id="pvi" data-n="${imgN(p,SEL.code)}" src="${BLANK}" alt="Foto del artículo ${p.num}">
   <div><span class="n">${p.num}</span><div class="c" id="pvc">${SEL.code?esc(SEL.code):esc(p.code)+' <span class="tag" style="background:var(--badbg);color:var(--bad)">ELIGE '+(p.src==='R'?'COLOR':'MODELO')+'</span>'}${SEL.surt?'<span class="tag">SURTIDO DE COLORES</span>':''}</div>
   <div class="d">${esc(p.desc)}</div><div class="m">${esc(SRC_NAME[p.src]||'')}${p.page?' pág. '+p.page:''} · ${p.brand?esc(p.brand)+' · ':''}${esc(p.cat)}${p.caja?' · <b>'+esc(p.caja)+'</b>':''}</div>
-  <div class="p" id="pvp">${esc(eur(priceOf(p,SEL.code||cs[0])))}</div>
+  <div class="pvprice"><div class="p" id="pvp">${esc(eur(priceOf(p,SEL.code||cs[0])))}</div><label class="pvnp">Precio para este cliente <input id="pvnp" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="igual" aria-label="Precio especial para este cliente"> €</label></div>
   ${many||canSurt(p)||cj?`<div class="chips">${many?cs.map(c=>`<button type="button" class="chip${p.vi&&p.vi[c]?' sw':''}" data-code="${esc(c)}" aria-pressed="${c===SEL.code}">${p.vi&&p.vi[c]?`<img data-n="${p.vi[c]}" src="${BLANK}" alt="">`:''}${esc(c.replace(p.code+'-','').replace(p.code,'')||c)}</button>`).join(''):''}
   ${canSurt(p)?`<button type="button" class="chip surt" id="pvs" aria-pressed="${SEL.surt}">+ Surtido de colores</button>`:''}
   ${cj?`<button type="button" class="chip" id="pvb">+1 caja (${cj})</button>`:''}</div>`:''}
   ${many?`<div class="small" style="margin-top:6px;color:${SEL.code?'var(--ink3)':'var(--bad)'}" id="pvh">${SEL.code?'Toca otro '+(p.src==='R'?'color':'modelo')+' si el cliente quiere otro. Enter añade el seleccionado.':(p.src==='R'?'Toca el número del color que quiere el cliente (el mismo que sale en la foto).':'Toca el modelo que quiere el cliente.')}</div>`:''}</div></div>`;
 }
 function showPreview(p,q){
-  const cs0=codesOf(p);SEL={p,code:cs0.length>1&&!p.vi?null:cs0[0],surt:false};RES=[];if(q)setQty(q);
+  const cs0=codesOf(p);SEL={p,code:cs0.length>1&&!p.vi?null:cs0[0],surt:false,pr:null};RES=[];if(q)setQty(q);
   $('pv').innerHTML=previewHTML(p);fillThumbs($('pv'));
   qsa('[data-code]',$('pv')).forEach(b=>b.onclick=()=>{SEL.code=b.dataset.code;const im=$('pvi');thumb(imgN(p,SEL.code)).then(u=>{if(u)im.src=u});qsa('[data-code]',$('pv')).forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('pvc').innerHTML=esc(SEL.code)+(SEL.surt?'<span class="tag">SURTIDO DE COLORES</span>':'');$('pvp').textContent=eur(priceOf(p,SEL.code));if($('pvh')){$('pvh').style.color='var(--ink3)';$('pvh').textContent='Toca otro '+(p.src==='R'?'color':'modelo')+' si el cliente quiere otro. Enter añade el seleccionado.'}focusQ()});
   if($('pvs'))$('pvs').onclick=()=>{SEL.surt=!SEL.surt;$('pvs').setAttribute('aria-pressed',String(SEL.surt));$('pvc').innerHTML=esc(SEL.code||p.code)+(SEL.surt?'<span class="tag">SURTIDO DE COLORES</span>':'');focusQ()};
+  if($('pvnp')){$('pvnp').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('qf').requestSubmit()}}}
   if($('pvb'))$('pvb').onclick=()=>{const c=cajaN(p);const v=+QQ.value||0;setQty(v>1?v+c:c);focusQ()};
 }
 function showResults(list,t){
@@ -1156,7 +1167,8 @@ $('qf').onsubmit=async e=>{
   if(!SEL.code){toast(SEL.p.src==='R'?'Elige primero el color (toca su número)':'Elige primero el modelo (tócalo)',{bad:1});const c=document.querySelector('#pv [data-code]');if(c)c.focus();return}
   const q=Math.max(1,parseInt(QQ.value,10)||1);
   if(q>999&&!(await confirmBox('Cantidad alta',`¿Seguro que son ${q} unidades de ${SEL.code}?`,{ok:'Sí, añadir'}))){QQ.focus();return}
-  if(await addLine(SEL.p,SEL.code,SEL.surt,q)){clearQuick();focusQ()}
+  let pr=null;const pe=$('pvnp');if(pe&&pe.value.trim()){const v=parseFloat(pe.value.replace(/\s|€/g,'').replace(',','.'));if(!isFinite(v)||v<0){toast('Precio no válido. Ejemplo: 2,50',{bad:1});pe.focus();return}pr=Math.round(v*100)/100}
+  if(await addLine(SEL.p,SEL.code,SEL.surt,q,pr)){clearQuick();focusQ()}
 };
 
 /* ============================ 7. LISTA PEGADA Y DICTADO ============================ */
@@ -1269,11 +1281,11 @@ function mergeLine(o,p,code,surt,q){
   if(l){l.q+=q;return l}const nl={n:p.num,code,surt:!!surt,q};o.lines.push(nl);return nl;
 }
 let flashKey=null;
-async function addLine(p,code,surt,q){
+async function addLine(p,code,surt,q,pr){
   const o=cur();if(!(await ensureEditable(o)))return false;
   const ex=o.lines.find(l=>l.n===p.num&&l.code===code&&!!l.surt===!!surt);
-  mergeLine(o,p,code,surt,q);flashKey=p.num+'|'+code+'|'+(surt?1:0);touch(o);renderLines();
-  toast(ex?`Sumado: ${code} → ${ex.q} uds`:`Añadido: ${q} × ${code}${surt?' (surtido de colores)':''}`);
+  const nl=mergeLine(o,p,code,surt,q);if(pr!=null&&nl){const op=priceOf(p,code);if(op!=null&&Math.abs(pr-op)<0.001)delete nl.pr;else nl.pr=pr}flashKey=p.num+'|'+code+'|'+(surt?1:0);touch(o);renderLines();
+  toast((ex?`Sumado: ${code} → ${ex.q} uds`:`Añadido: ${q} × ${code}${surt?' (surtido de colores)':''}`)+(pr!=null?` · ${eurN(pr)}`:''));
   return true;
 }
 function renderLines(scrollEnd){
@@ -1282,7 +1294,7 @@ function renderLines(scrollEnd){
   if(!o.lines.length){box.innerHTML=`<div class="empty"><b>Aún no hay artículos</b>Escribe un número del catálogo arriba y pulsa Enter.</div>`;renderSummary();return}
   box.innerHTML=o.lines.map((l,i)=>{const p=BY.get(l.n);const k=l.n+'|'+l.code+'|'+(l.surt?1:0);
     return `<div class="line${k===flashKey?' flash':''}" data-i="${i}"><img data-n="${p?imgN(p,l.code):l.n}" src="${BLANK}" alt="">
-    <div><div class="lc"><span class="ln">${l.n}</span>${esc(l.code)}${l.surt?'<span class="tag">SURTIDO DE COLORES</span>':''}</div><div class="ld">${esc(p?p.desc:'Artículo no encontrado en el catálogo')}${p&&p.caja?' · '+esc(p.caja):''}</div>${(()=>{const op=p?priceOf(p,l.code):null;return `<button type="button" class="lpr${hasPr(l)?' on':''}" data-a="pr" title="Cambiar precio">${hasPr(l)?`<b>${eurN(l.pr)}</b> <s>${op!=null?eurN(op):''}</s>`:(op!=null?eurN(op):'Sin precio')} <span class="lpe">✎ precio</span></button>`})()}</div>
+    <div><div class="lc"><span class="ln">${l.n}</span>${esc(l.code)}${l.surt?'<span class="tag">SURTIDO DE COLORES</span>':''}</div><div class="ld">${esc(p?p.desc:'Artículo no encontrado en el catálogo')}${p&&p.caja?' · '+esc(p.caja):''}</div>${(()=>{const op=p?priceOf(p,l.code):null,sp=hasPr(l);return `<label class="lpr${sp?' on':''}"><span class="lpe">Precio</span><input data-a="pr" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${sp?numES(l.pr):(op!=null?numES(op):'')}" placeholder="0,00" aria-label="Precio de ${esc(l.code)}"><span>€</span>${sp&&op!=null?`<s>${eurN(op)}</s>`:''}</label>`})()}</div>
     <div class="row lact"><div class="step"><button data-a="m" aria-label="Menos">−</button><input data-a="q" inputmode="numeric" value="${l.q}" aria-label="Cantidad"><button data-a="p" aria-label="Más">+</button></div><button class="btn sm ico ghost lrm" data-a="x" aria-label="Quitar">${ICON.trash}</button></div></div>`}).join('');
   if(DB.cfg.view!=='compact')fillThumbs(box);
   if(flashKey){const f=box.querySelector('.flash');if(f)f.scrollIntoView({block:'nearest',behavior:reduced?'auto':'smooth'});flashKey=null}
@@ -1295,9 +1307,16 @@ $('lines').addEventListener('click',async e=>{
   if(b.dataset.a==='m'){if(l.q>1){l.q--;touch(o);renderLines()}else removeLine(o,i)}
   if(b.dataset.a==='p'){l.q++;touch(o);renderLines()}
   if(b.dataset.a==='x')removeLine(o,i);
-  if(b.dataset.a==='pr')priceDialog(o,i);
 });
+$('lines').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[data-a=pr]')){e.preventDefault();e.target.blur()}});
 $('lines').addEventListener('change',async e=>{
+  const pin=e.target.closest('input[data-a=pr]');
+  if(pin){const i=+pin.closest('.line').dataset.i,o=cur();if(!(await ensureEditable(o))){renderLines();return}
+    const l=o.lines[i];if(!l)return;const p=BY.get(l.n),op=p?priceOf(p,l.code):null;const raw=String(pin.value).replace(/\s|€/g,'').replace(',','.');
+    if(raw===''){if(hasPr(l)){delete l.pr;touch(o,`Precio ${l.code}: catálogo`)}renderLines();return}
+    const v=parseFloat(raw);if(!isFinite(v)||v<0){toast('Precio no válido. Ejemplo: 2,50',{bad:1});renderLines();return}
+    const r=Math.round(v*100)/100;if(op!=null&&Math.abs(r-op)<0.001){if(hasPr(l)){delete l.pr;touch(o,`Precio ${l.code}: catálogo`)}}else{l.pr=r;touch(o,`Precio ${l.code}: ${eurN(r)}`)}
+    renderLines();toast(hasPr(l)?`Precio guardado: ${l.code} a ${eurN(l.pr)}`:`${l.code}: precio de catálogo`);return}
   const inp=e.target.closest('input[data-a=q]');if(!inp)return;const i=+inp.closest('.line').dataset.i,o=cur();
   if(!(await ensureEditable(o))){renderLines();return}
   const v=parseInt(inp.value,10);if(!v||v<1){removeLine(o,i);return}o.lines[i].q=v;touch(o);renderLines();
@@ -1462,7 +1481,7 @@ function docData(o){
   return{num:o.num,rev:o.rev,date:fdate(o.updated),dateISO:iso(o.updated),cliente:(o.cust.name||'').toUpperCase()||'SIN CLIENTE',
     cliCode:c&&c.code||'',cliPob:c&&c.pob||'',comercial:o.comercial||DB.cfg.comercial||'',obs:(o.obs||'').trim(),
     rows:o.lines.map(l=>{const p=BY.get(l.n),cp=p?priceOf(p,l.code):null,up=hasPr(l)?l.pr:(cp!=null&&isFinite(cp)?cp:null);
-      return{q:l.q,modelo:modOf(l),n:l.n,pr:hasPr(l)?l.pr:null,up,imp:up!=null?Math.round(up*100)*l.q/100:null}}),
+      return{q:l.q,modelo:modOf(l),n:l.n,pr:hasPr(l)?l.pr:null,cp:cp!=null&&isFinite(cp)?cp:null,up,imp:up!=null?Math.round(up*100)*l.q/100:null}}),
     fileOf:`PEDIDO_${slug(o.cust.name||'SIN CLIENTE')}_${iso(o.updated)}`,
     base:`Pedido_${slug(o.cust.name)}_${iso(o.updated)}_${o.num}${o.rev>1?'_REV'+o.rev:''}`};
 }
@@ -1492,11 +1511,15 @@ function pdfTable(d,y,cols,rows,{head,onNewPage,rowFont=10.5}){
   drawHead();
   rows.forEach((r,ri)=>{
     d.setFontSize(rowFont);
-    const cells=cols.map((c,i)=>{d.setFont('helvetica',c.bold?'bold':'normal');return d.splitTextToSize(String(r[i]??''),c.w-6)});
+    const cells=cols.map((c,i)=>{const v=r[i];if(v&&typeof v==='object'&&v.lines)return v.lines;d.setFont('helvetica',c.bold?'bold':'normal');return d.splitTextToSize(String(v??''),c.w-6)});
     const h=Math.max(7.6,Math.max(...cells.map(x=>x.length))*4.6+3.2);
     if(y+h>BOTTOM){d.addPage();y=onNewPage();drawHead()}
     if(ri%2===1){d.setFillColor(...ALT);d.rect(M,y,182,h,'F')}
-    cols.forEach((c,i)=>{d.setFont('helvetica',c.bold?'bold':'normal');d.setFontSize(c.size||rowFont);d.setTextColor(...(c.color||INK));
+    cols.forEach((c,i)=>{const v=r[i];
+      if(v&&typeof v==='object'&&v.lines){const xr=c.align==='right'?x0[i+1]-3:x0[i]+3;v.lines.forEach((t,k)=>{const st=v.strike&&v.strike.includes(k),fs=st?(c.size||rowFont)-1.5:(c.size||rowFont);
+          d.setFont('helvetica',st?'normal':'bold');d.setFontSize(fs);d.setTextColor(...(st?SOFT:(v.color||INK)));const yy=y+5.1+k*4.6;d.text(t,xr,yy,{align:c.align||'left'});
+          if(st){const w=d.getTextWidth(t),xa=c.align==='right'?xr-w:xr;d.setDrawColor(...SOFT);d.setLineWidth(.3);d.line(xa-.4,yy-fs*0.3528*0.32,xa+w+.4,yy-fs*0.3528*0.32)}});return}
+      d.setFont('helvetica',c.bold?'bold':'normal');d.setFontSize(c.size||rowFont);d.setTextColor(...(c.color||INK));
       d.text(cells[i],c.align==='right'?x0[i+1]-3:x0[i]+3,y+5.1,{align:c.align||'left',lineHeightFactor:4.6/((c.size||rowFont)*0.3528)})});
     d.setDrawColor(...LINE);d.setLineWidth(.15);d.line(M,y+h,M+182,y+h);y+=h;
   });
@@ -1532,14 +1555,14 @@ function makeOrderPdf(D,kind='oficina'){
   if(OF){
     const sp=D.rows.some(r=>r.pr!=null);
     y=pdfTable(d,y,[{t:'CANTIDAD',w:22,bold:true,size:12},{t:'MODELO',w:80,bold:true},{t:'Nº CATÁLOGO',w:26,align:'right',color:SOFT},{t:'PRECIO UNIT.',w:27,align:'right'},{t:'IMPORTE',w:27,align:'right',bold:true}],
-      D.rows.map(r=>[r.q,r.modelo,r.n,r.up!=null?eurN(r.up)+(r.pr!=null?' *':''):'—',r.imp!=null?eurN(r.imp):'—']),{onNewPage:hdr});
+      D.rows.map(r=>[r.q,r.modelo,r.n,r.up==null?'—':(r.pr!=null&&r.cp!=null?{lines:[eurN(r.cp),eurN(r.pr)],strike:[0],color:[176,46,46]}:eurN(r.up)),r.imp!=null?eurN(r.imp):'—']),{onNewPage:hdr});
     const tot=D.rows.reduce((s,r)=>s+(r.imp!=null?Math.round(r.imp*100):0),0)/100,uds=D.rows.reduce((s,r)=>s+r.q,0),miss=D.rows.filter(r=>r.up==null).length;
     if(y+16+(sp?5:0)+(miss?5:0)>278){d.addPage();y=hdr()}
     d.setFillColor(...NAVY);d.rect(14,y+2,182,10,'F');d.setFont('helvetica','bold');d.setFontSize(9);d.setTextColor(255);
     d.text(`${D.rows.length} artículos · ${uds} unidades`,17,y+8.4);d.setFontSize(10);d.text('TOTAL PEDIDO',150,y+8.4,{align:'right'});d.setFontSize(12.5);d.text(eurN(tot),193,y+8.6,{align:'right'});
     y+=12;d.setFont('helvetica','normal');d.setFontSize(7.8);d.setTextColor(...SOFT);
     d.text('Precios de venta del catálogo.',14,y+4.5);y+=4.5;
-    if(sp){d.text('* Precio especial pactado con el cliente.',14,y+4.2);y+=4.2}
+    if(sp){d.text('Precio tachado = precio de catálogo. Debajo, el precio pactado con el cliente.',14,y+4.2);y+=4.2}
     if(miss){d.setTextColor(185,40,40);d.text(`${miss} artículo${miss>1?'s':''} sin precio en el catálogo: no incluido${miss>1?'s':''} en el total.`,14,y+4.2);y+=4.2}
   }else{
     y=pdfTable(d,y,[{t:'CANTIDAD',w:30,bold:true,size:12},{t:'MODELO',w:120,bold:true},{t:'Nº CATÁLOGO',w:32,align:'right',color:SOFT}],
@@ -1655,7 +1678,7 @@ async function openDocs(o){
   if(!(o.cust.name||'').trim()){const ok=await confirmBox('Pedido sin cliente','No has escrito el nombre del cliente. ¿Revisar el pedido igualmente?',{ok:'Continuar'});if(!ok){go('pedido');$('cli').focus();return}}
   const D=docData(o);
   const d=dialog(`<div class="dh"><h3>Revisar pedido</h3><span class="pill">${esc(o.num)}${o.rev>1?' · Rev. '+o.rev:''}</span><button class="btn sm ico ghost" data-close aria-label="Cerrar">${ICON.x}</button></div>
-  <div class="db"><p class="small muted" style="margin-top:0">Comprueba el cliente, los artículos, las cantidades y los precios antes de confirmar.</p>${reviewSheet(D)}</div>
+  <div class="db"><p class="small muted" style="margin-top:0">Comprueba el cliente, los artículos y las cantidades antes de confirmar.</p>${previewSheet(D)}</div>
   <div class="df"><button class="btn" id="rvBack">${DOCICO.back}Volver y editar</button><button class="btn pri lg" id="rvOk">${DOCICO.ok}Confirmar pedido</button></div>`,{wide:true});
   $('rvBack').onclick=()=>{d.close();go('pedido')};
   $('rvOk').onclick=()=>{ensureClientSaved(o);if(o.status==='Borrador')setStatus(o,'Pendiente','pedido confirmado');docOptions(o)};
