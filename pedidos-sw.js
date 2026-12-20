@@ -1,5 +1,5 @@
 /* Nathsiv · Pedidos — service worker: siempre la última versión si hay conexión y funciona sin conexión */
-const V='nathsiv-pedidos-v5.7.0';
+const V='nathsiv-pedidos-v5.7.1';
 const IMG='nathsiv-pedidos-fotos-6'; // las fotos se guardan una vez y no se vuelven a descargar
 const FILES=['pedidos.html','pedidos.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(V).then(c=>Promise.all(FILES.map(f=>c.add(new Request(f,{cache:'reload'})).catch(()=>{})))))});

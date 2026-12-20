@@ -136,6 +136,17 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.45}
 .qchips{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center}
 .qchips .q{min-width:46px;min-height:36px;border-radius:9px;border:1px solid var(--line2);background:var(--surface);font-weight:700;font-size:15px;transition:all .12s}
 .qchips .q[aria-pressed=true]{background:var(--navy2);border-color:var(--navy2);color:#fff}
+.qgrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;flex:1 1 560px;max-width:720px}
+.qgrid .q{min-width:0;width:100%;min-height:40px;padding:0 2px}
+.qgrid .qother{font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;gap:1px}
+.qgrid .qother .qo-v{font-size:15px;font-weight:800}.qgrid .qother .qo-v:empty{display:none}
+.qgrid .qother[aria-pressed=true] .qo-t{font-size:10px;opacity:.8}
+.qlbl{margin-right:2px}
+@media (max-width:760px){.qgrid{grid-template-columns:repeat(6,minmax(0,1fr));flex-basis:100%;max-width:none}.qgrid .q{min-height:44px;font-size:16px}.qlbl{display:none}.qtools{margin-left:0;width:100%}.qtools .btn{flex:1}}
+.qodlg .qoin{width:100%;height:64px;font-size:30px;font-weight:800;text-align:center;border:1px solid var(--line2);border-radius:12px;background:var(--surface);color:var(--ink)}
+.qodlg .qoin:focus{border-color:var(--navy3);box-shadow:var(--focus);outline:none}
+.qodlg .qopre{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.qodlg .qopre button{min-height:44px;border-radius:10px;border:1px solid var(--line2);background:var(--surface);font-weight:700;font-size:16px;color:var(--ink)}
 .qtools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 .hint{font-size:13px;color:var(--ink3);margin:8px 2px 0}
 
@@ -390,8 +401,8 @@ dialog::backdrop{background:rgba(9,15,35,.55);backdrop-filter:blur(2px)}
           <button class="btn pri qadd" id="qadd" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Añadir</button>
         </form>
         <div class="qchips" id="qchips">
-          <span class="small muted" style="margin-right:2px">Cantidad</span>
-          <button type="button" class="q" data-q="1" aria-pressed="true">1</button><button type="button" class="q" data-q="2">2</button><button type="button" class="q" data-q="3">3</button><button type="button" class="q" data-q="6">6</button><button type="button" class="q" data-q="12">12</button><button type="button" class="q" data-q="24">24</button><button type="button" class="q" data-q="48">48</button>
+          <span class="qlbl small muted">Cantidad</span>
+          <div class="qgrid" role="group" aria-label="Cantidad rápida"><button type="button" class="q" data-q="1" aria-pressed="true">1</button><button type="button" class="q" data-q="2">2</button><button type="button" class="q" data-q="3">3</button><button type="button" class="q" data-q="4">4</button><button type="button" class="q" data-q="5">5</button><button type="button" class="q" data-q="6">6</button><button type="button" class="q" data-q="7">7</button><button type="button" class="q" data-q="8">8</button><button type="button" class="q" data-q="9">9</button><button type="button" class="q" data-q="10">10</button><button type="button" class="q" data-q="12">12</button><button type="button" class="q qother" id="qother" aria-label="Otra cantidad" aria-pressed="false"><span class="qo-t">Otra</span><span class="qo-v"></span></button></div>
           <div class="qtools">
             <button type="button" class="btn sm" id="bPaste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/></svg>Pegar lista</button>
             <button type="button" class="btn sm" id="bDict"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Dictar pedido</button>
@@ -938,7 +949,7 @@ window.__P=[{"num":1,"code":"LR03TOPK20","codes":["LR03TOPK20"],"var":[],"desc":
    ===================================================================== */
 'use strict';
 (()=>{
-const APP_VER='5.7.0';
+const APP_VER='5.7.1';
 const STATUSES=['Borrador','Pendiente','Enviado','Recibido','Preparado'];
 
 /* ============================ 1. UTILIDADES ============================ */
@@ -1142,14 +1153,31 @@ qsa('.nav button').forEach(b=>b.onclick=()=>go(b.dataset.go));
 let SEL=null;           // {p, code, surt}
 let RES=[],RESI=0;      // resultados de búsqueda por texto
 const Q=$('q'),QQ=$('qq');
-function setQty(v){QQ.value=String(v);qsa('#qchips .q').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.q===+v)))}
+const QPRESET=[1,2,3,4,5,6,7,8,9,10,12];
+function markQty(v){v=+v||0;qsa('#qchips .q[data-q]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.q===v)));const o=$('qother');if(o){const other=v>0&&!QPRESET.includes(v);o.setAttribute('aria-pressed',String(other));o.querySelector('.qo-v').textContent=other?String(v):''}}
+function setQty(v){QQ.value=String(v);markQty(v)}
+function otherQty(){
+  const d=dialog(`<div class="dh"><h3>Otra cantidad</h3><button class="btn sm ico ghost" data-close aria-label="Cerrar">${ICON.x}</button></div>
+  <div class="db qodlg"><label class="small muted" for="qoin" style="display:block;margin-bottom:6px">Unidades</label>
+    <input class="qoin" id="qoin" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" value="${+QQ.value>1?esc(QQ.value):''}" placeholder="Ej. 50">
+    <div class="qopre">${[15,20,24,30,36,48,50,60,72,100,200,250].map(n=>`<button type="button" data-qo="${n}">${n}</button>`).join('')}</div></div>
+  <div class="df"><button class="btn" data-close>Cancelar</button><button class="btn pri" id="qook">Aceptar</button></div>`,{id:'dlg2'});
+  const inp=$('qoin');
+  const ok=v=>{v=parseInt(String(v).replace(/\D/g,''),10);if(!v||v<1){inp.focus();toast('Escribe una cantidad válida',{bad:1});return}setQty(Math.min(v,99999));d.close();if(SEL)$('qadd').focus();else focusQ()};
+  inp.addEventListener('input',()=>{inp.value=inp.value.replace(/\D/g,'').slice(0,5)});
+  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ok(inp.value)}};
+  $('qook').onclick=()=>ok(inp.value);
+  qsa('[data-qo]',d).forEach(b=>b.onclick=()=>ok(b.dataset.qo));
+  setTimeout(()=>{try{inp.focus();inp.select()}catch(e){}},40);
+}
 function clearQuick(){Q.value='';setQty(1);SEL=null;RES=[];$('pv').innerHTML=''}
 function focusQ(){setTimeout(()=>{try{Q.focus({preventScroll:true})}catch(e){Q.focus()}},20)}
 function numMode(on){Q.inputMode=on?'numeric':'text';$('kbd').textContent=on?'ABC':'123';$('kbd').title=on?'Teclado de letras (buscar por modelo)':'Teclado numérico'}
 $('kbd').onclick=()=>{numMode(Q.inputMode!=='numeric');Q.blur();focusQ()};
-qsa('#qchips .q').forEach(b=>b.onclick=()=>{setQty(b.dataset.q);if(SEL)$('qadd').focus();else focusQ()});
+qsa('#qchips .q[data-q]').forEach(b=>b.onclick=()=>{setQty(b.dataset.q);if(SEL)$('qadd').focus();else focusQ()});
+$('qother').onclick=otherQty;
 QQ.addEventListener('focus',()=>QQ.select());
-QQ.addEventListener('input',()=>{QQ.value=QQ.value.replace(/\D/g,'').slice(0,5);qsa('#qchips .q').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.q===QQ.value)))});
+QQ.addEventListener('input',()=>{QQ.value=QQ.value.replace(/\D/g,'').slice(0,5);markQty(QQ.value)});
 
 function previewHTML(p){
   const cs=codesOf(p),many=cs.length>1,cj=cajaN(p);
