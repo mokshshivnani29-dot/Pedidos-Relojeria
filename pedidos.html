@@ -350,6 +350,9 @@ dialog::backdrop{background:rgba(9,15,35,.55);backdrop-filter:blur(2px)}
 .line label.lpr{cursor:text;gap:4px;padding:2px 4px 2px 8px}
 .line .lpr input{width:66px;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;padding:3px 2px;text-align:right;outline:none;border-radius:5px}
 .line .lpr input:focus{background:var(--surface2)}
+.line .lcol{margin-left:6px}
+.line .lcol input{width:92px;text-align:left;text-transform:uppercase}
+.line .lcol input::placeholder{text-transform:none;font-weight:500}
 .line .lpr s{margin-left:4px}
 .pvprice{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .pvnp{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink3)}
@@ -949,7 +952,7 @@ window.__P=[{"num":1,"code":"LR03TOPK20","codes":["LR03TOPK20"],"var":[],"desc":
    ===================================================================== */
 'use strict';
 (()=>{
-const APP_VER='5.7.2';
+const APP_VER='5.7.3';
 const STATUSES=['Borrador','Pendiente','Enviado','Recibido','Preparado'];
 
 /* ============================ 1. UTILIDADES ============================ */
@@ -1021,7 +1024,7 @@ const cajaN=p=>{const m=/(\d+)/.exec(p.caja||'');return m?+m[1]:0};
 const priceOf=(p,code)=>{const v=(p.var||[]).find(v=>v[0]===code);return v?v[1]:p.price};
 const canSurt=p=>true;
 const SURT_TXT=' - (SURTIDO DE COLORES)';
-const modOf=l=>l.code+(l.surt?SURT_TXT:'');
+const modOf=l=>l.code+(l.surt?SURT_TXT:'')+(l.col?' - COLOR '+l.col:'');
 const hasPr=l=>l.pr!=null&&isFinite(l.pr);
 const numES=v=>(Math.round(v*100)/100).toFixed(2).replace('.',',');
 const eurN=v=>(Math.round(v*100)/100).toFixed(2).replace('.',',')+' €';
@@ -1338,13 +1341,13 @@ $('bDict').onclick=()=>{
 
 /* ============================ 8. LÍNEAS DEL PEDIDO ============================ */
 function mergeLine(o,p,code,surt,q){
-  const l=o.lines.find(l=>l.n===p.num&&l.code===code&&!!l.surt===!!surt);
+  const l=o.lines.find(l=>l.n===p.num&&l.code===code&&!!l.surt===!!surt&&!l.col);
   if(l){l.q+=q;return l}const nl={n:p.num,code,surt:!!surt,q};o.lines.push(nl);return nl;
 }
 let flashKey=null;
 async function addLine(p,code,surt,q,pr){
   const o=cur();if(!(await ensureEditable(o)))return false;
-  const ex=o.lines.find(l=>l.n===p.num&&l.code===code&&!!l.surt===!!surt);
+  const ex=o.lines.find(l=>l.n===p.num&&l.code===code&&!!l.surt===!!surt&&!l.col);
   const nl=mergeLine(o,p,code,surt,q);if(pr!=null&&nl){const op=priceOf(p,code);if(op!=null&&Math.abs(pr-op)<0.001)delete nl.pr;else nl.pr=pr}flashKey=p.num+'|'+code+'|'+(surt?1:0);touch(o);renderLines();
   toast((ex?`Sumado: ${code} → ${ex.q} uds`:`Añadido: ${q} × ${code}${surt?' (surtido de colores)':''}`)+(pr!=null?` · ${eurN(pr)}`:''));
   return true;
@@ -1355,7 +1358,7 @@ function renderLines(scrollEnd){
   if(!o.lines.length){box.innerHTML=`<div class="empty"><b>Aún no hay artículos</b>Escribe un número del catálogo arriba y pulsa Enter.</div>`;renderSummary();return}
   box.innerHTML=o.lines.map((l,i)=>{const p=BY.get(l.n);const k=l.n+'|'+l.code+'|'+(l.surt?1:0);
     return `<div class="line${k===flashKey?' flash':''}" data-i="${i}"><img data-n="${p?imgN(p,l.code):((BY.get(l.n)||{}).im||'')}" src="${BLANK}" alt="">
-    <div><div class="lc"><span class="ln">${l.n}</span>${esc(l.code)}${l.surt?'<span class="tag">SURTIDO DE COLORES</span>':''}</div><div class="ld">${esc(p?p.desc:'Artículo no encontrado en el catálogo')}${p&&p.caja?' · '+esc(p.caja):''}</div>${(()=>{const op=p?priceOf(p,l.code):null,sp=hasPr(l);return `<label class="lpr${sp?' on':''}"><span class="lpe">Precio</span><input data-a="pr" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${sp?numES(l.pr):(op!=null?numES(op):'')}" placeholder="0,00" aria-label="Precio de ${esc(l.code)}"><span>€</span>${sp&&op!=null?`<s>${eurN(op)}</s>`:''}</label>`})()}</div>
+    <div><div class="lc"><span class="ln">${l.n}</span>${esc(l.code)}${l.surt?'<span class="tag">SURTIDO DE COLORES</span>':''}</div><div class="ld">${esc(p?p.desc:'Artículo no encontrado en el catálogo')}${p&&p.caja?' · '+esc(p.caja):''}</div>${(()=>{const op=p?priceOf(p,l.code):null,sp=hasPr(l);return `<label class="lpr${sp?' on':''}"><span class="lpe">Precio</span><input data-a="pr" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${sp?numES(l.pr):(op!=null?numES(op):'')}" placeholder="0,00" aria-label="Precio de ${esc(l.code)}"><span>€</span>${sp&&op!=null?`<s>${eurN(op)}</s>`:''}</label>`})()}<label class="lpr lcol${l.col?' on':''}"><span class="lpe">Color</span><input data-a="col" enterkeyhint="done" autocomplete="off" autocapitalize="characters" maxlength="40" value="${esc(l.col||'')}" placeholder="cualquiera" aria-label="Color de ${esc(l.code)} (opcional)"></label></div>
     <div class="row lact"><div class="step"><button data-a="m" aria-label="Menos">−</button><input data-a="q" inputmode="numeric" value="${l.q}" aria-label="Cantidad"><button data-a="p" aria-label="Más">+</button></div><button class="btn sm ico ghost lrm" data-a="x" aria-label="Quitar">${ICON.trash}</button></div></div>`}).join('');
   if(DB.cfg.view!=='compact')fillThumbs(box);
   if(flashKey){const f=box.querySelector('.flash');if(f)f.scrollIntoView({block:'nearest',behavior:reduced?'auto':'smooth'});flashKey=null}
@@ -1369,8 +1372,14 @@ $('lines').addEventListener('click',async e=>{
   if(b.dataset.a==='p'){l.q++;touch(o);renderLines()}
   if(b.dataset.a==='x')removeLine(o,i);
 });
-$('lines').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[data-a=pr]')){e.preventDefault();e.target.blur()}});
+$('lines').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[data-a=pr],input[data-a=col]')){e.preventDefault();e.target.blur()}});
 $('lines').addEventListener('change',async e=>{
+  const cin=e.target.closest('input[data-a=col]');
+  if(cin){const i=+cin.closest('.line').dataset.i,o=cur();if(!(await ensureEditable(o))){renderLines();return}
+    const l=o.lines[i];if(!l)return;const v=String(cin.value).replace(/\s+/g,' ').trim().toUpperCase().slice(0,40);
+    if(v===(l.col||'')){renderLines();return}
+    if(v){l.col=v;touch(o,`Color ${l.code}: ${v}`);toast(`${l.code}: color ${v}`)}else{delete l.col;touch(o,`Color ${l.code}: cualquiera`);toast(`${l.code}: sin color concreto`)}
+    renderLines();return}
   const pin=e.target.closest('input[data-a=pr]');
   if(pin){const i=+pin.closest('.line').dataset.i,o=cur();if(!(await ensureEditable(o))){renderLines();return}
     const l=o.lines[i];if(!l)return;const p=BY.get(l.n),op=p?priceOf(p,l.code):null;const raw=String(pin.value).replace(/\s|€/g,'').replace(',','.');
