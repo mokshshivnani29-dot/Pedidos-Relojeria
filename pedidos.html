@@ -474,9 +474,10 @@ dialog::backdrop{background:rgba(9,15,35,.55);backdrop-filter:blur(2px)}
     <button class="btn" id="bTrash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Papelera <b id="ntr">0</b></button>
   </div>
   <div class="toolbar">
-    <input class="in" id="hq" placeholder="Buscar por cliente, fecha (dd/mm), modelo o nº de pedido" type="search">
+    <input class="in" id="hq" placeholder="Buscar por cliente, fecha (26/12 o 26/12/2026), nº de pedido o modelo" type="search">
     <div class="seg" id="hst"></div>
   </div>
+  <div class="small muted" id="hSync" style="margin:-4px 0 10px"></div>
   <div class="list" id="hlist"></div>
 </section>
 
@@ -529,8 +530,23 @@ dialog::backdrop{background:rgba(9,15,35,.55);backdrop-filter:blur(2px)}
       <div class="row"><button class="btn" id="sTest">Probar conexión</button><button class="btn" id="sRetry">Reintentar envíos</button><span class="small muted" id="sQ"></span></div>
     </div>
     <div class="card pad">
+      <div class="h"><h2>Sincronización entre dispositivos</h2><span class="pill" id="sySt">Desactivada</span></div>
+      <p class="small muted" style="margin-top:0">Todos los pedidos (con sus versiones y la papelera) se guardan en un repositorio <b>privado</b> de tu GitHub y aparecen en todos los dispositivos donde pongas la misma clave. Sin conexión se sigue trabajando y se sincroniza al volver.</p>
+      <div class="f" style="margin-bottom:10px"><label for="syRepo">Repositorio privado</label><input class="in" id="syRepo" autocomplete="off" spellcheck="false" autocapitalize="off"></div>
+      <div class="f" style="margin-bottom:10px"><label for="syTok">Clave de acceso de GitHub</label><input class="in" id="syTok" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="github_pat_…"></div>
+      <div class="row" style="margin-bottom:6px"><button class="btn pri" id="syGo">Conectar y sincronizar</button><button class="btn" id="syOff" hidden>Desconectar este dispositivo</button></div>
+      <p class="small muted" id="syInfo" style="margin:6px 0"></p>
+      <details class="small muted"><summary style="cursor:pointer">Cómo crear la clave (una sola vez)</summary>
+      <ol style="padding-left:18px;margin:6px 0">
+        <li>Abre <a href="https://github.com/settings/personal-access-tokens/new?name=Pedidos+Nathsiv&description=Sincronizar+pedidos+entre+dispositivos&expires_in=none&contents=write" target="_blank" rel="noopener">este enlace de GitHub</a> (ya viene rellenado).</li>
+        <li>En «Repository access» elige <b>Only select repositories</b> y marca el repositorio de arriba.</li>
+        <li>Comprueba que «Contents» está en <b>Read and write</b> y pulsa <b>Generate token</b>.</li>
+        <li>Copia la clave, pégala aquí y pulsa «Conectar». Haz lo mismo en cada iPad o móvil.</li>
+      </ol></details>
+    </div>
+    <div class="card pad">
       <div class="h"><h2>Copias de seguridad</h2></div>
-      <p class="small muted" style="margin-top:0">Todo se guarda en este dispositivo. Haz una copia de vez en cuando o antes de cambiar de móvil.</p>
+      <p class="small muted" style="margin-top:0">Todo se guarda en este dispositivo (y en GitHub si la sincronización está activa). Una copia descargada de vez en cuando nunca está de más.</p>
       <div class="acts2"><button class="btn" id="sBk">Descargar copia</button><button class="btn" id="sRs">Restaurar copia</button></div>
       <input type="file" id="sFile" accept=".json,application/json" hidden>
       <p class="small muted" id="sInfo"></p>
@@ -973,7 +989,7 @@ window.__P=[{"num":1,"code":"LR03TOPK20","codes":["LR03TOPK20"],"var":[],"desc":
    ===================================================================== */
 'use strict';
 (()=>{
-const APP_VER='5.10.0';
+const APP_VER='5.11.0';
 const STATUSES=['Borrador','Pendiente','Enviado','Recibido','Preparado'];
 
 /* ============================ 1. UTILIDADES ============================ */
@@ -1139,7 +1155,7 @@ function remap6(o,from){
   });
   o.numv=6;
 }
-function persist(now){clearTimeout(saveT);const w=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB));const s=$('osaved');if(s)s.textContent='Guardado'}catch(e){toast('No hay espacio para guardar en este dispositivo. Descarga una copia en Ajustes.',{bad:1,ms:6000})}};if(now)w();else saveT=setTimeout(w,180)}
+function persist(now){clearTimeout(saveT);const w=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB));const s=$('osaved');if(s)s.textContent='Guardado';sySchedule()}catch(e){toast('No hay espacio para guardar en este dispositivo. Descarga una copia en Ajustes.',{bad:1,ms:6000})}};if(now)w();else saveT=setTimeout(w,180)}
 addEventListener('pagehide',()=>persist(true));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persist(true)});
 
@@ -1158,13 +1174,26 @@ function touch(o,why){o.updated=Date.now();if(why)o.log.push({at:o.updated,t:why
 /* Un pedido ya terminado solo se modifica creando una revisión */
 async function ensureEditable(o){
   if(o.status==='Borrador')return true;
-  const ok=await confirmBox('Modificar pedido',`Este pedido está «${o.status}». Si lo modificas se guardará como REVISIÓN ${o.rev+1} y tendrás que volver a enviarlo.`,{ok:`Crear revisión ${o.rev+1}`});
-  if(!ok)return false;
-  o.rev++;o.log.push({at:Date.now(),t:`Revisión ${o.rev} (antes: ${o.status})`});o.status='Borrador';o.sync=null;persist();renderOrder();return true;
+  const ok=await choiceBox('Modificar pedido',`Este pedido está «${o.status}» y ya está guardado en el historial. Si lo modificas, se guarda como REVISIÓN ${o.rev+1} con el mismo número (${o.num}) y la versión actual se conserva en «Versiones».`,[{v:'new',t:'Empezar pedido nuevo'},{v:'rev',t:`Modificar (revisión ${o.rev+1})`,pri:1}]);
+  if(ok==='new'){freshOrder();return false}
+  if(ok!=='rev')return false;
+  snapshot(o);o.rev++;o.log.push({at:Date.now(),t:`Revisión ${o.rev} (antes: ${o.status})`});o.status='Borrador';o.sync=null;persist();renderOrder();return true;
+}
+function snapOf(o){return{rev:o.rev,status:o.status,at:Date.now(),saved:o.updated,cust:{...o.cust},comercial:o.comercial||'',obs:o.obs||'',lines:JSON.parse(JSON.stringify(o.lines||[]))}}
+function snapshot(o){(o.versions=o.versions||[]).push(snapOf(o))}
+/* Pedido nuevo vacío sin tocar el actual (el terminado queda en el historial) */
+function freshOrder(){const n=newOrderObj(DB);DB.orders.push(n);DB.cur=n.id;persist(true);go('pedido');renderOrder();toast('Pedido nuevo. El anterior sigue guardado en el historial.');return n}
+function choiceBox(title,text,opts){
+  return new Promise(res=>{
+    const d=dialog(`<div class="dh"><h3>${esc(title)}</h3></div><div class="db"><p style="margin:0">${esc(text)}</p></div>
+    <div class="df" style="flex-wrap:wrap"><button class="btn" id="chNo">Cancelar</button>${opts.map((o,i)=>`<button class="btn${o.pri?' pri':''}" data-ch="${i}">${esc(o.t)}</button>`).join('')}</div>`,{id:'dlg2'});
+    let done=false;const fin=v=>{if(done)return;done=true;d.close();res(v)};
+    qsa('[data-ch]',d).forEach(b=>b.onclick=()=>fin(opts[+b.dataset.ch].v));$('chNo').onclick=()=>fin(null);d.onclose=()=>fin(null);
+  });
 }
 async function newOrder(cust){
   const o=cur();
-  if(o.lines.length||o.cust.name){if(!(await confirmBox('Nuevo pedido','El pedido actual se queda guardado en Borradores. ¿Empezar uno nuevo?',{ok:'Empezar nuevo'})))return null}
+  if(o.status==='Borrador'&&(o.lines.length||o.cust.name)){if(!(await confirmBox('Nuevo pedido','El pedido actual se queda guardado en Borradores. ¿Empezar uno nuevo?',{ok:'Empezar nuevo'})))return null}
   if(!o.lines.length&&!o.cust.name&&!o.obs&&o.status==='Borrador'){DB.orders=DB.orders.filter(x=>x!==o)}
   const n=newOrderObj(DB,cust);DB.orders.push(n);DB.cur=n.id;persist();go('pedido');renderOrder();clearQuick();focusQ();return n;
 }
@@ -1453,7 +1482,7 @@ const lineKey=l=>l.n+'|'+l.code+'|'+(l.surt?1:0)+'|'+(l.col||'');
 function dedupeLines(o){const m=new Map();o.lines=o.lines.filter(l=>{const k=lineKey(l),x=m.get(k);if(x){x.q+=l.q;return false}m.set(k,l);return true})}
 let flashKey=null;
 async function addLine(p,code,surt,q,pr,col,quiet){
-  const o=cur();if(!(await ensureEditable(o)))return false;
+  let o=cur();if(!(await ensureEditable(o))){if(cur()===o)return false;o=cur()}
   const ex=o.lines.find(l=>l.n===p.num&&l.code===code&&!!l.surt===!!surt&&(l.col||'')===(col||''));
   const nl=mergeLine(o,p,code,surt,q,col);if(pr!=null&&nl){const op=priceOf(p,code);if(op!=null&&Math.abs(pr-op)<0.001)delete nl.pr;else nl.pr=pr}flashKey=lineKey(nl);touch(o);renderLines();
   if(!quiet)toast((ex?`Sumado: ${code}${col?' '+col:''} → ${ex.q} uds`:`Añadido: ${q} × ${code}${col?' '+col:''}${surt?' (surtido de colores)':''}`)+(pr!=null?` · ${eurN(pr)}`:''));
@@ -1916,14 +1945,14 @@ async function openDocs(o){
   <div class="db"><p class="small muted" style="margin-top:0">Comprueba el cliente, los artículos y las cantidades antes de confirmar.</p>${previewSheet(D)}</div>
   <div class="df"><button class="btn" id="rvBack">${DOCICO.back}Volver y editar</button><button class="btn pri lg" id="rvOk">${DOCICO.ok}Confirmar pedido</button></div>`,{wide:true});
   $('rvBack').onclick=()=>{d.close();go('pedido')};
-  $('rvOk').onclick=()=>{ensureClientSaved(o);if(o.status==='Borrador')setStatus(o,'Pendiente','pedido confirmado');docOptions(o)};
+  $('rvOk').onclick=()=>{ensureClientSaved(o);if(o.status==='Borrador')setStatus(o,'Pendiente','pedido confirmado');persist(true);syncNow();toast('Pedido guardado en el historial');docOptions(o)};
 }
-function docOptions(o){
-  const D=docData(o),api=!!DB.cfg.api;
+function docOptions(o,opt={}){
+  const RO=!!opt.ro;const D=docData(o),api=!!DB.cfg.api&&!RO;
   const F={oficina:D.fileOf+'_OFICINA_SIN_IVA.pdf',oficina_iva:D.fileOf+'_OFICINA_CON_IVA.pdf',cliente:D.fileOf+'_CLIENTE.pdf'};const SP=D.rows.some(r=>r.pr!=null);const blobs={};let xls=null;
   const mk=k=>{if(!blobs[k])blobs[k]=makeOrderPdf(D,k);return blobs[k]};
   const mkX=()=>{if(!xls)xls=makeOrderXlsx(D);return xls};
-  const d=dialog(`<div class="dh"><h3>Pedido ${esc(o.num)}${o.rev>1?' · Revisión '+o.rev:''}</h3><span class="pill ${o.status}" id="dSt">${o.status}</span><button class="btn sm ico ghost" data-close aria-label="Cerrar">${ICON.x}</button></div>
+  const d=dialog(`<div class="dh"><h3>Pedido ${esc(o.num)}${o.rev>1?' · Revisión '+o.rev:''}${RO?' · versión guardada':''}</h3><span class="pill ${o.status}" id="dSt">${o.status}</span><button class="btn sm ico ghost" data-close aria-label="Cerrar">${ICON.x}</button></div>
   <div class="db" id="dBody"></div>`,{wide:true});
   const refresh=()=>{if(!$('dSt'))return;$('dSt').textContent=o.status;$('dSt').className='pill '+o.status;qsa('#dStSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===o.status)));if($('dSync'))$('dSync').innerHTML=syncText(o)};
   const home=()=>{
@@ -1937,8 +1966,8 @@ function docOptions(o){
       <button class="btn" id="dTxt">${ICON.copy}Copiar texto</button>
       ${api?`<button class="btn pri" id="dSend">${ICON.send}Enviar a la oficina</button>`:''}
     </div>
-    <div class="sendst" id="dSync">${syncText(o)}</div>
-    <div class="row" style="margin:12px 0 14px"><span class="small muted">Estado:</span><div class="seg" id="dStSeg">${STATUSES.map(s=>`<button data-s="${s}" aria-pressed="${o.status===s}">${s}</button>`).join('')}</div></div>
+    ${RO?`<div class="sendst">Versión guardada el ${ftime(o.updated)} (revisión ${o.rev}). Solo consulta: para cambiarla, usa «Recuperar» en Versiones.</div><div style="height:12px"></div>`:`<div class="sendst" id="dSync">${syncText(o)}</div>
+    <div class="row" style="margin:12px 0 14px"><span class="small muted">Estado:</span><div class="seg" id="dStSeg">${STATUSES.map(s=>`<button data-s="${s}" aria-pressed="${o.status===s}">${s}</button>`).join('')}</div></div>`}
     <div class="small muted" style="margin-bottom:6px">Vista previa · PDF Cliente</div>
     ${previewSheet(D)}`;
     $('oOf').onclick=()=>pdfStep('oficina');$('oOfI').onclick=()=>pdfStep('oficina_iva');$('oCl').onclick=()=>pdfStep('cliente');
@@ -1989,27 +2018,59 @@ function syncText(o){
 
 /* ============================ 13. HISTORIAL Y PAPELERA ============================ */
 let HST='Todos';
-function orderMatches(o,t){if(!t)return true;const T=norm(t);const hay=norm([o.num,o.cust.name,fdate(o.created),fdate(o.updated),o.comercial,o.status,...o.lines.map(l=>l.code+' '+l.n+' '+(l.col||''))].join(' '));return T.split(/\s+/).every(w=>hay.includes(w))}
+const SRCH=new WeakMap();
+function orderHay(o){
+  const k=o.updated+'|'+o.rev+'|'+(o.versions?o.versions.length:0)+'|'+o.lines.length,c=SRCH.get(o);if(c&&c.k===k)return c;
+  const ds=[o.created,o.updated,...(o.versions||[]).map(v=>v.saved||v.at)].flatMap(t=>[fdate(t),fdate(t).replace(/\//g,'-'),iso(t)]);
+  const ls=[o.lines,...(o.versions||[]).map(v=>v.lines||[])].flat().map(l=>{const p=BY.get(l.n);return l.code+' '+l.n+' '+(l.col||'')+' '+(p?(p.desc||'')+' '+(p.brand||''):'')});
+  const cc=o.cust.id?DB.clients.find(x=>x.id===o.cust.id):null;
+  const h=norm([o.num,o.cust.name,cc&&cc.code,cc&&cc.pob,o.comercial,o.status,o.obs,...ds,...ls].filter(Boolean).join(' '));
+  const r={k,h,f:h.replace(/[^A-Z0-9]/g,'')};SRCH.set(o,r);return r;
+}
+function orderMatches(o,t){if(!t||!t.trim())return true;const H=orderHay(o);
+  return norm(t).split(/\s+/).filter(Boolean).every(w=>{if(H.h.includes(w))return true;const fw=w.replace(/[^A-Z0-9]/g,'');
+    if(!fw)return true;if(/^\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?$/.test(w)){const p=w.split(/[\/.-]/);const dd=pad(+p[0])+'/'+pad(+p[1])+(p[2]?'/'+(p[2].length===2?'20'+p[2]:p[2]):'');return H.h.includes(dd)}
+    return H.f.includes(fw)})}
 function renderHistory(){
   $('hst').innerHTML=['Todos',...STATUSES].map(s=>`<button data-s="${s}" aria-pressed="${HST===s}">${s}</button>`).join('');
   qsa('#hst button').forEach(b=>b.onclick=()=>{HST=b.dataset.s;renderHistory()});
   $('ntr').textContent=DB.orders.filter(o=>o.deleted).length;
   const L=live().filter(o=>(HST==='Todos'||o.status===HST)&&orderMatches(o,$('hq').value)).sort((a,b)=>b.updated-a.updated);
-  $('hlist').innerHTML=L.slice(0,300).map(o=>`<div class="item"><div><div class="t1">${esc(o.cust.name||'Sin cliente')} <span class="pill ${o.status}">${o.status}</span>${o.rev>1?` <span class="pill rev">REV ${o.rev}</span>`:''}${o.sync&&o.sync.state==='queued'?' <span class="pill Pendiente">En cola</span>':''}</div>
-  <div class="t2">${esc(o.num)} · ${ftime(o.updated)} · ${o.lines.length} art. · ${units(o)} uds${o.comercial?' · '+esc(o.comercial):''}</div></div>
-  <div class="row"><button class="btn sm" data-a="open" data-id="${o.id}">Abrir</button><button class="btn sm" data-a="docs" data-id="${o.id}">Documentos</button><button class="btn sm" data-a="dup" data-id="${o.id}">Duplicar</button><button class="btn sm ico ghost" data-a="del" data-id="${o.id}" aria-label="Eliminar">${ICON.trash}</button></div></div>`).join('')||'<div class="empty"><b>No hay pedidos</b>Los pedidos aparecen aquí en cuanto empiezas uno.</div>';
+  const LIM=$('hq').value.trim()?600:300;
+  $('hlist').innerHTML=L.slice(0,LIM).map(o=>{const nv=(o.versions||[]).length,sub=o.lines.length?ivaTotals(docData(o)).sub:0;return `<div class="item"><div><div class="t1">${esc(o.cust.name||'Sin cliente')} <span class="pill ${o.status}">${o.status}</span>${o.rev>1?` <span class="pill rev">REV ${o.rev}</span>`:''}${o.sync&&o.sync.state==='queued'?' <span class="pill Pendiente">En cola</span>':''}</div>
+  <div class="t2">${esc(o.num)} · ${ftime(o.updated)} · ${o.lines.length} art. · ${units(o)} uds${sub?' · '+eur(sub)+' sin IVA':''}${o.comercial?' · '+esc(o.comercial):''}</div></div>
+  <div class="row"><button class="btn sm" data-a="open" data-id="${o.id}">Abrir / editar</button><button class="btn sm" data-a="docs" data-id="${o.id}">${ICON.dl}PDF</button>${nv?`<button class="btn sm" data-a="ver" data-id="${o.id}">Versiones (${nv})</button>`:''}<button class="btn sm" data-a="dup" data-id="${o.id}">Duplicar</button><button class="btn sm ico ghost" data-a="del" data-id="${o.id}" aria-label="Eliminar">${ICON.trash}</button></div></div>`}).join('')||($('hq').value.trim()?'<div class="empty"><b>Sin resultados</b>Prueba con otro cliente, fecha, número o modelo.</div>':'<div class="empty"><b>No hay pedidos</b>Los pedidos aparecen aquí en cuanto empiezas uno.</div>');
+  if(L.length>LIM)$('hlist').insertAdjacentHTML('beforeend',`<div class="small muted" style="text-align:center;padding:10px">Se muestran ${LIM} de ${L.length}. Usa el buscador para encontrar los demás.</div>`);
+  syUI();
+}
+/* PDF desde el historial: los tres documentos en cualquier momento, sin cambiar el estado */
+function histDocs(o){if(!o.lines.length){toast('El pedido está vacío',{bad:1});return}docOptions(o)}
+function verOrder(o,v){return Object.assign({},o,{rev:v.rev,status:v.status,updated:v.saved||v.at,cust:{...v.cust},comercial:v.comercial,obs:v.obs,lines:v.lines,versions:null})}
+function versionsDialog(o){
+  const V=(o.versions||[]).map((v,i)=>({v,i})).reverse();
+  const row=(x,cur)=>{const oo=cur?o:verOrder(o,x.v),D=docData(oo),t=ivaTotals(D);
+    return `<div class="item"><div><div class="t1">Revisión ${oo.rev} <span class="pill ${oo.status}">${oo.status}</span>${cur?' <span class="pill Recibido">ACTUAL</span>':''}${!cur&&x.v.conflict?' <span class="pill Pendiente">Cambio simultáneo en otro dispositivo</span>':''}</div>
+    <div class="t2">${cur?'Última modificación':'Guardada'} ${ftime(oo.updated)} · ${oo.lines.length} art. · ${units(oo)} uds${t.sub?' · '+eur(t.sub)+' sin IVA':''}${oo.cust.name!==o.cust.name?' · cliente: '+esc(oo.cust.name||'—'):''}</div></div>
+    <div class="row"><button class="btn sm" data-vp="${cur?'c':x.i}">${ICON.dl}PDF</button>${cur?'':`<button class="btn sm" data-vr="${x.i}">Recuperar</button>`}</div></div>`};
+  const d=dialog(`<div class="dh"><h3>Versiones · ${esc(o.num)}</h3><button class="btn sm ico ghost" data-close aria-label="Cerrar">${ICON.x}</button></div>
+  <div class="db"><p class="small muted" style="margin-top:0">${esc(o.cust.name||'Sin cliente')}. Cada vez que se modifica un pedido terminado, la versión anterior se guarda aquí con el mismo número de pedido.</p><div class="list">${row(null,true)}${V.map(x=>row(x,false)).join('')}</div></div>`,{wide:true});
+  qsa('[data-vp]',d).forEach(b=>b.onclick=()=>{const k=b.dataset.vp;if(k==='c')histDocs(o);else docOptions(verOrder(o,o.versions[+k]),{ro:true})});
+  qsa('[data-vr]',d).forEach(b=>b.onclick=async()=>{const v=o.versions[+b.dataset.vr];
+    if(!(await confirmBox('Recuperar versión',`El pedido ${o.num} volverá a tener el contenido de la revisión ${v.rev}. La versión actual (revisión ${o.rev}) se guarda en Versiones.`,{ok:'Recuperar'})))return;
+    snapshot(o);o.rev++;o.cust={...v.cust};o.comercial=v.comercial;o.obs=v.obs;o.lines=JSON.parse(JSON.stringify(v.lines||[]));o.status='Borrador';o.sync=null;
+    o.updated=Date.now();o.log.push({at:o.updated,t:`Revisión ${o.rev}: recuperado el contenido de la revisión ${v.rev}`});persist(true);d.close();openOrder(o.id);toast(`Recuperada la revisión ${v.rev} como revisión ${o.rev}`)});
 }
 $('hq').oninput=renderHistory;
 $('hlist').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const o=DB.orders.find(x=>x.id===b.dataset.id);if(!o)return;
-  if(b.dataset.a==='open')openOrder(o.id);if(b.dataset.a==='docs')openDocs(o);if(b.dataset.a==='dup')duplicateOrder(o);if(b.dataset.a==='del')trashOrder(o)});
+  if(b.dataset.a==='open')openOrder(o.id);if(b.dataset.a==='docs')histDocs(o);if(b.dataset.a==='ver')versionsDialog(o);if(b.dataset.a==='dup')duplicateOrder(o);if(b.dataset.a==='del')trashOrder(o)});
 $('bTrash').onclick=function trashDialog(){
   const L=DB.orders.filter(o=>o.deleted).sort((a,b)=>b.deleted-a.deleted);
   const d=dialog(`<div class="dh"><h3>Papelera (${L.length})</h3><button class="btn sm ico ghost" data-close aria-label="Cerrar">${ICON.x}</button></div>
   <div class="db"><div class="list">${L.map(o=>`<div class="item"><div><div class="t1">${esc(o.cust.name||'Sin cliente')}</div><div class="t2">${esc(o.num)} · eliminado ${ftime(o.deleted)} · ${o.lines.length} art.</div></div><div class="row"><button class="btn sm" data-r="${o.id}">Recuperar</button><button class="btn sm danger" data-k="${o.id}">Borrar</button></div></div>`).join('')||'<div class="empty">La papelera está vacía</div>'}</div></div>
   ${L.length?`<div class="df"><button class="btn danger" id="tEmpty">${ICON.trash}Vaciar papelera</button></div>`:''}`);
   qsa('[data-r]',d).forEach(b=>b.onclick=()=>{const o=DB.orders.find(x=>x.id===b.dataset.r);o.deleted=0;o.log.push({at:Date.now(),t:'Recuperado de la papelera'});persist();trashDialog();renderHistory();toast('Pedido recuperado')});
-  qsa('[data-k]',d).forEach(b=>b.onclick=async()=>{if(await confirmBox('Borrar definitivamente','Este pedido no se podrá recuperar.',{ok:'Borrar',danger:true})){DB.orders=DB.orders.filter(x=>x.id!==b.dataset.k);persist();trashDialog();renderHistory()}});
-  if($('tEmpty'))$('tEmpty').onclick=async()=>{if(await confirmBox('Vaciar papelera',`Se borrarán ${L.length} pedidos para siempre.`,{ok:'Vaciar',danger:true})){DB.orders=DB.orders.filter(x=>!x.deleted);persist();d.close();renderHistory()}};
+  qsa('[data-k]',d).forEach(b=>b.onclick=async()=>{if(await confirmBox('Borrar definitivamente','Este pedido no se podrá recuperar en ningún dispositivo.',{ok:'Borrar',danger:true})){DB.orders=DB.orders.filter(x=>x.id!==b.dataset.k);persist();trashDialog();renderHistory()}});
+  if($('tEmpty'))$('tEmpty').onclick=async()=>{if(await confirmBox('Vaciar papelera',`Se borrarán ${L.length} pedidos para siempre, también en los demás dispositivos.`,{ok:'Vaciar',danger:true})){DB.orders=DB.orders.filter(x=>!x.deleted);persist();d.close();renderHistory()}};
 };
 /* Exportar pedidos de un día, semana o mes */
 $('bExp').onclick=()=>{
@@ -2117,6 +2178,109 @@ addEventListener('online',()=>{netUI();processQueue()});addEventListener('offlin
 setInterval(processQueue,60000);
 $('net').onclick=()=>{if(!navigator.onLine){toast('Sin conexión. Los pedidos se guardan en este dispositivo.');return}if(!DB.cfg.api){go('ajustes');return}processQueue();toast('Comprobando envíos pendientes…')};
 
+
+/* ============================ 16. SINCRONIZACIÓN ENTRE DISPOSITIVOS (GitHub privado) ============================
+   Un archivo por pedido: pedidos/<id>.json. Se compara el «sha» de git de cada pedido local con el del repositorio
+   y con el último acordado (base): así se sabe quién cambió qué sin perder nada. */
+const SKEY='nathsiv_sync_v1',SYREPO='mokshshivnani29-dot/pedidos-nathsiv-datos';
+let SY=(()=>{try{return JSON.parse(localStorage.getItem(SKEY)||'null')}catch(e){return null}})()||{};
+SY=Object.assign({repo:SYREPO,token:'',base:{},last:0,err:''},SY);
+const sySave=()=>{try{localStorage.setItem(SKEY,JSON.stringify(SY))}catch(e){}};
+const syOn=()=>!!(SY.token&&SY.repo);
+let syBusy=false,syAgain=false,syT=null,syMsg='';
+function sySchedule(){if(!syOn())return;clearTimeout(syT);syT=setTimeout(()=>syncNow(),4000)}
+async function gh(path,opt={}){
+  const h={'Authorization':'Bearer '+SY.token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};if(opt.body)h['Content-Type']='application/json';
+  const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
+  let r;try{r=await fetch('https://api.github.com/repos/'+SY.repo+path,{method:opt.method||'GET',body:opt.body,headers:h,cache:'no-store',signal:ctl.signal})}finally{clearTimeout(tm)}
+  if(!r.ok){let m='';try{m=(await r.json()).message||''}catch(e){}
+    const e=new Error(r.status===401?'La clave no es válida o ha caducado':r.status===403?'La clave no tiene permiso de escritura («Contents: Read and write»)':r.status===404?'No se encuentra el repositorio o la clave no tiene acceso a él':(m||'Error '+r.status));e.status=r.status;e.raw=m;throw e}
+  return r.status===204?null:r.json();
+}
+const TE=new TextEncoder(),TD=new TextDecoder();
+async function gitSha(str){const b=TE.encode(str),h=TE.encode('blob '+b.length+'\0'),a=new Uint8Array(h.length+b.length);a.set(h);a.set(b,h.length);
+  const d=new Uint8Array(await crypto.subtle.digest('SHA-1',a));return Array.from(d,x=>x.toString(16).padStart(2,'0')).join('')}
+function toB64(str){const b=TE.encode(str);let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)}
+function fromB64(b64){const s=atob(String(b64).replace(/\s/g,''));const b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return TD.decode(b)}
+const blankDraft=o=>o.status==='Borrador'&&!o.lines.length&&!(o.cust.name||'').trim()&&!(o.obs||'').trim()&&!(o.versions||[]).length;
+async function pullOrder(sha){const j=await gh('/git/blobs/'+sha);const o=JSON.parse(fromB64(j.content));return o&&o.id?o:null}
+async function pushOrder(o,str,sha){
+  const body={message:`${o.deleted?'Papelera':'Pedido'} ${o.num} rev ${o.rev} · ${o.cust&&o.cust.name||'sin cliente'} · ${DB.cfg.dev}`,content:toB64(str)};if(sha)body.sha=sha;
+  const j=await gh('/contents/pedidos/'+o.id+'.json',{method:'PUT',body:JSON.stringify(body)});return j.content.sha;
+}
+function mergeVersions(win,lose){
+  const all=[...(win.versions||[]),...(lose.versions||[])],seen=new Set(),out=[];
+  const vk=v=>v.rev+'|'+v.status+'|'+(v.cust&&v.cust.name)+'|'+v.obs+'|'+JSON.stringify(v.lines);
+  all.forEach(v=>{const k=vk(v);if(!seen.has(k)){seen.add(k);out.push(v)}});
+  // la versión perdedora también se guarda, para no perder nada
+  const ls={rev:lose.rev,status:lose.status,at:lose.updated||Date.now(),saved:lose.updated,cust:{...lose.cust},comercial:lose.comercial||'',obs:lose.obs||'',lines:lose.lines||[],conflict:1};
+  if(JSON.stringify(ls.lines)!==JSON.stringify(win.lines)||ls.obs!==win.obs){const k=vk(ls);if(!seen.has(k))out.push(ls)}
+  out.sort((a,b)=>(a.rev-b.rev)||((a.at||0)-(b.at||0)));win.versions=out;
+}
+function adoptRemote(o){if(o.numv!==6)remap6(o,o.numv||6);fix569(o);if(!o.log)o.log=[];if(!o.lines)o.lines=[];if(!o.cust)o.cust={id:'',name:''};return o}
+async function syncNow(manual){
+  if(!syOn())return;
+  if(!navigator.onLine){syMsg='Sin conexión: se sincronizará al volver la conexión';syUI();return}
+  if(syBusy){syAgain=true;return}
+  syBusy=true;syMsg='Sincronizando…';syUI();
+  let up=0,down=0,changed=false;
+  try{
+    persist(true);
+    let tree;try{tree=await gh('/git/trees/HEAD?recursive=1')}catch(e){if(e.status===409||(e.status===404&&/empty/i.test(e.raw||'')))tree={tree:[]};else throw e}
+    const R=new Map();(tree.tree||[]).forEach(t=>{const m=/^pedidos\/([A-Za-z0-9_-]+)\.json$/.exec(t.path);if(m&&t.type==='blob')R.set(m[1],t.sha)});
+    const ids=new Set([...R.keys(),...DB.orders.map(o=>o.id),...Object.keys(SY.base)]);
+    for(const id of ids){
+      const L=DB.orders.find(o=>o.id===id),r=R.get(id)||null,b=SY.base[id]||null;
+      if(L&&!r&&!b&&blankDraft(L))continue;
+      const ls=L?JSON.stringify(L):null,lsha=L?await gitSha(ls):null;
+      try{
+        if(L&&r){
+          if(lsha===r){SY.base[id]=r;continue}
+          if(r===b){SY.base[id]=await pushOrder(L,ls,r);up++;continue}
+          const rem=adoptRemote(await pullOrder(r));if(!rem)continue;
+          const L2=DB.orders.find(o=>o.id===id);if(!L2||JSON.stringify(L2)!==ls)continue; // se está editando: en la siguiente vuelta
+          if(lsha===b){DB.orders[DB.orders.indexOf(L2)]=rem;SY.base[id]=r;down++;changed=true;continue}
+          // cambiado en los dos sitios: gana el más reciente y el otro queda en Versiones
+          const win=(rem.updated||0)>=(L2.updated||0)?rem:L2,lose=win===rem?L2:rem;mergeVersions(win,lose);
+          DB.orders[DB.orders.indexOf(L2)]=win;changed=true;SY.base[id]=await pushOrder(win,JSON.stringify(win),r);up++;
+        }else if(L&&!r){
+          if(b&&lsha===b){DB.orders=DB.orders.filter(o=>o!==L);if(DB.cur===id)DB.cur=null;delete SY.base[id];changed=true;continue} // borrado definitivo en otro dispositivo
+          SY.base[id]=await pushOrder(L,ls,null);up++;
+        }else if(!L&&r){
+          if(b===r){await gh('/contents/pedidos/'+id+'.json',{method:'DELETE',body:JSON.stringify({message:'Borrado definitivo '+id+' · '+DB.cfg.dev,sha:r})});delete SY.base[id];continue}
+          const rem=await pullOrder(r);if(rem&&!DB.orders.some(o=>o.id===rem.id)){DB.orders.push(adoptRemote(rem));SY.base[id]=r;down++;changed=true}
+        }else delete SY.base[id];
+      }catch(e){if(e.status===409||e.status===422){syAgain=true;continue}throw e}
+    }
+    SY.last=Date.now();SY.err='';syMsg='';sySave();
+    if(changed){persist(true);renderAll()}
+    if(manual)toast(`Sincronizado ✔${up?' · '+up+' subidos':''}${down?' · '+down+' recibidos':''}`);
+  }catch(e){SY.err=String(e.message||e);syMsg='';sySave();if(manual)toast('No se pudo sincronizar: '+SY.err,{bad:1,ms:6000})}
+  finally{syBusy=false;sySave();syUI();if(syAgain){syAgain=false;setTimeout(()=>syncNow(),1500)}}
+}
+function syUI(){
+  const n=live().length;
+  const txt=!syOn()?`Guardado en este dispositivo · ${n} pedidos. Para verlos en todos tus dispositivos, activa la sincronización en Ajustes.`
+    :syMsg?`☁ ${syMsg}`:SY.err?`⚠ Sin sincronizar: ${SY.err}`:SY.last?`☁ Sincronizado ${ftime(SY.last)} · ${n} pedidos en todos tus dispositivos`:'☁ Pendiente de sincronizar';
+  if($('hSync')){$('hSync').textContent=txt;$('hSync').style.color=SY.err&&syOn()?'var(--bad)':''}
+  if($('sySt')){$('sySt').textContent=!syOn()?'Desactivada':SY.err?'Error':'Activa';$('sySt').className='pill'+(syOn()?(SY.err?' Pendiente':' Recibido'):'')}
+  if($('syInfo'))$('syInfo').textContent=syOn()?txt:'';
+  if($('syOff'))$('syOff').hidden=!syOn();
+  if($('syRepo')&&document.activeElement!==$('syRepo'))$('syRepo').value=SY.repo||SYREPO;
+  if($('syTok')&&document.activeElement!==$('syTok'))$('syTok').value=SY.token?'••••••••••••':'';
+}
+$('syGo').onclick=async()=>{
+  const repo=$('syRepo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$|\/$/g,''),tk=$('syTok').value.trim();
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){toast('Escribe el repositorio como usuario/nombre',{bad:1});return}
+  const changedRepo=repo!==SY.repo;SY.repo=repo;if(tk&&!/^•+$/.test(tk))SY.token=tk;if(changedRepo)SY.base={};
+  if(!SY.token){toast('Pega la clave de GitHub',{bad:1});return}
+  SY.err='';sySave();$('syGo').disabled=true;await syncNow(true);$('syGo').disabled=false;
+};
+$('syOff').onclick=async()=>{if(!(await confirmBox('Desconectar','Este dispositivo dejará de sincronizar. Los pedidos se quedan guardados aquí y en GitHub.',{ok:'Desconectar'})))return;SY.token='';SY.base={};SY.err='';sySave();syUI();toast('Sincronización desactivada en este dispositivo')};
+addEventListener('online',()=>syncNow());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
+setInterval(()=>{if(!document.hidden)syncNow()},45000);
+
 /* ============================ AJUSTES ============================ */
 function applyTheme(){const t=DB.cfg.theme;const dark=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=dark?'dark':'light';const m=document.querySelector('meta[name=theme-color]');if(m)m.content='#101e44'}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
@@ -2124,7 +2288,7 @@ function renderSettings(){
   $('sCom').value=DB.cfg.comercial||'';$('sApi').value=DB.cfg.api||'';$('sPin').value=DB.cfg.pin||'';$('sDev').textContent=DB.cfg.dev;$('sVer').textContent=APP_VER;$('sCat').textContent=P.length;
   qsa('#sTheme button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===DB.cfg.theme)));
   $('sApiSt').textContent=DB.cfg.api?'Configurado':'No configurado';$('sApiSt').className='pill'+(DB.cfg.api?' Recibido':'');
-  $('sInfo').textContent=`${live().length} pedidos · ${DB.clients.length} clientes guardados en este dispositivo.`;netUI();
+  $('sInfo').textContent=`${live().length} pedidos · ${DB.clients.length} clientes guardados en este dispositivo.`;netUI();syUI();
 }
 $('sCom').oninput=()=>{DB.cfg.comercial=$('sCom').value.trim();const o=cur();if(o.status==='Borrador')o.comercial=DB.cfg.comercial;persist()};
 qsa('#sTheme button').forEach(b=>b.onclick=()=>{DB.cfg.theme=b.dataset.t;persist();applyTheme();renderSettings()});
@@ -2151,10 +2315,11 @@ document.addEventListener('keydown',e=>{
 DB=loadDB();persist(true);applyTheme();
 numMode(true);renderOrder();netUI();go('pedido');
 if(innerWidth>700)focusQ();
-setTimeout(processQueue,3000);
+setTimeout(processQueue,3000);setTimeout(()=>syncNow(),1200);
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if(location.protocol.startsWith('http')&&'serviceWorker' in navigator){navigator.serviceWorker.register('pedidos-sw.js').catch(()=>{})}
 if(location.protocol.startsWith('http')&&'serviceWorker' in navigator)addEventListener('load',()=>setTimeout(()=>{try{const c=navigator.connection;if(c&&(c.saveData||/2g/.test(c.effectiveType||'')))return;navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage({warm:Object.values(window.__S||{})}))}catch(e){}},6000));
-window.__APP={DB:()=>DB,thumb,imgN,parseItems,wordsToDigits,docData,makeOrderPdf,makeOrderXlsx,cur,consolidate,OSEL,newOrderObj,BY,codesOf,findByCode,showPreview,APP_VER};
+window.__APP={SY:()=>SY,syncNow,versionsDialog,orderMatches,DB:()=>DB,thumb,imgN,parseItems,wordsToDigits,docData,makeOrderPdf,makeOrderXlsx,cur,consolidate,OSEL,newOrderObj,BY,codesOf,findByCode,showPreview,APP_VER};
 })();
 </script>
 </body>
