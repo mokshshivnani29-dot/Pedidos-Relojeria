@@ -378,6 +378,11 @@ dialog::backdrop{background:rgba(9,15,35,.55);backdrop-filter:blur(2px)}
 .pvnp{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink3)}
 .pvnp input{width:82px;min-height:34px;border:1px dashed var(--line2);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;padding:4px 8px;text-align:right}
 .pvnp input:focus{outline:2px solid var(--navy2);border-style:solid}
+
+.savedok{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;background:#E7F5EA;border:1px solid #9ED1AA;color:#1D6A33;border-radius:12px;padding:11px 14px;margin:0 0 12px}
+.savedok b{font-size:15.5px}.savedok small{display:block;font-weight:500;color:#2F6B40;margin-top:2px}
+.savefail{background:#FBEAE7;border:1px solid #E7A99E;color:#8E2B1D;border-radius:12px;padding:12px 14px;margin:0 0 12px}
+.savefail b{display:block;font-size:15px;margin-bottom:3px}
 </style>
 </head>
 <body>
@@ -989,7 +994,7 @@ window.__P=[{"num":1,"code":"LR03TOPK20","codes":["LR03TOPK20"],"var":[],"desc":
    ===================================================================== */
 'use strict';
 (()=>{
-const APP_VER='5.13.0';
+const APP_VER='5.14.0';
 const STATUSES=['Borrador','Pendiente','Enviado','Recibido','Preparado'];
 
 /* ============================ 1. UTILIDADES ============================ */
@@ -1983,7 +1988,31 @@ async function openDocs(o){
   <div class="db"><p class="small muted" style="margin-top:0">Comprueba el cliente, los artículos y las cantidades antes de confirmar.</p>${previewSheet(D)}</div>
   <div class="df"><button class="btn" id="rvBack">${DOCICO.back}Volver y editar</button><button class="btn pri lg" id="rvOk">${DOCICO.ok}Confirmar pedido</button></div>`,{wide:true});
   $('rvBack').onclick=()=>{d.close();go('pedido')};
-  $('rvOk').onclick=()=>{ensureClientSaved(o);if(o.status==='Borrador')setStatus(o,'Pendiente','pedido confirmado');persist(true);syncNow();toast('Pedido guardado en el historial');docOptions(o)};
+  const save=async()=>{
+    const b=$('rvOk');if(!b||b.disabled)return;b.disabled=true;b.innerHTML='Guardando pedido…';
+    ensureClientSaved(o);if(o.status==='Borrador')setStatus(o,'Pendiente','pedido confirmado');
+    const r=await saveOrderNow(o);
+    if(r.ok){docOptions(o,{saved:r});return}
+    b.disabled=false;b.innerHTML=`${DOCICO.ok}Reintentar guardado`;
+    const box=d.querySelector('.savefail')||d.querySelector('.db').insertAdjacentElement('afterbegin',Object.assign(document.createElement('div'),{className:'savefail'}));
+    box.innerHTML=`<b>⚠ No se ha podido guardar en la base de datos central</b>${esc(r.msg||'')}<br>El pedido no se pierde${r.saved?': ya está guardado en este dispositivo':''}. Pulsa «Reintentar guardado» (no se duplica).
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="rvSkip">Ver documentos igualmente</button></div>`;
+    d.querySelector('.db').scrollTop=0;$('rvSkip').onclick=()=>docOptions(o,{saved:{ok:false,msg:r.msg}});
+  };
+  $('rvOk').onclick=save;
+}
+/* guarda el pedido y comprueba que ha quedado guardado (en el dispositivo y, si está activa, en la base de datos central) */
+async function saveOrderNow(o){
+  persist(true);
+  let local=false;try{const j=JSON.parse(localStorage.getItem(KEY)||'null'),x=j&&j.orders.find(z=>z.id===o.id);local=!!x&&x.updated===o.updated&&x.status===o.status&&x.lines.length===o.lines.length}catch(e){}
+  if(!local)return{ok:false,saved:false,msg:'No se pudo guardar en este dispositivo (memoria llena o bloqueada).'};
+  if(!syOn())return{ok:true,local:true};
+  if(!navigator.onLine)return{ok:false,saved:true,msg:'No hay conexión a internet.'};
+  const t0=Date.now();while(syBusy&&Date.now()-t0<30000)await new Promise(z=>setTimeout(z,300));
+  await syncNow();
+  const L=DB.orders.find(z=>z.id===o.id)||o,sha=await gitSha(JSON.stringify(L));
+  if(SY.base[o.id]===sha)return{ok:true};
+  return{ok:false,saved:true,msg:SY.err||'La base de datos central no ha confirmado el guardado.'};
 }
 function docOptions(o,opt={}){
   const RO=!!opt.ro;const D=docData(o),api=!!DB.cfg.api&&!RO;
@@ -1994,7 +2023,8 @@ function docOptions(o,opt={}){
   <div class="db" id="dBody"></div>`,{wide:true});
   const refresh=()=>{if(!$('dSt'))return;$('dSt').textContent=o.status;$('dSt').className='pill '+o.status;qsa('#dStSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===o.status)));if($('dSync'))$('dSync').innerHTML=syncText(o)};
   const home=()=>{
-    $('dBody').innerHTML=`<div class="small muted" style="margin:0 0 10px">${esc(D.cliente)} · ${esc(D.date)} · ${D.rows.length} artículos. Elige qué documento quieres:</div>
+    const SV=opt.saved;
+    $('dBody').innerHTML=`${SV?(SV.ok?`<div class="savedok"><div style="flex:1;min-width:200px"><b>✓ Pedido guardado correctamente</b><small>${SV.local?'En este dispositivo. Activa la sincronización en Ajustes para guardarlo también en la base de datos central.':'En la base de datos central · disponible en todos tus dispositivos.'}</small></div>${window.__BMLINK?window.__BMLINK(o):''}</div>`:`<div class="savefail"><b>⚠ Pedido pendiente de guardar en la base de datos central</b>${esc(SV.msg||'')} Está guardado en este dispositivo y se subirá solo al volver la conexión.</div>`):''}<div class="small muted" style="margin:0 0 10px">${esc(D.cliente)} · ${esc(D.date)} · ${D.rows.length} artículos. Elige qué documento quieres:</div>
     <div class="docopts">
       <button class="dopt of" id="oOf"><span class="di">${DOCICO.of}</span><span><b>PDF Oficina</b><small>Todos los precios · los pactados, en rojo · uso interno</small></span><span class="dtag pr">USO INTERNO</span></button>
       <button class="dopt cl" id="oCl"><span class="di">${DOCICO.cl}</span><span><b>PDF Cliente</b><small>${SP?'Para el cliente · solo el precio pactado de los artículos modificados':'Para entregar al cliente · sin precios'}</small></span><span class="dtag np">${SP?'PRECIOS PACTADOS':'SIN PRECIOS'}</span></button>
