@@ -989,7 +989,7 @@ window.__P=[{"num":1,"code":"LR03TOPK20","codes":["LR03TOPK20"],"var":[],"desc":
    ===================================================================== */
 'use strict';
 (()=>{
-const APP_VER='5.12.0';
+const APP_VER='5.13.0';
 const STATUSES=['Borrador','Pendiente','Enviado','Recibido','Preparado'];
 
 /* ============================ 1. UTILIDADES ============================ */
@@ -1715,7 +1715,7 @@ function docData(o){
   return{num:o.num,rev:o.rev,date:fdate(o.updated),dateISO:iso(o.updated),cliente:(o.cust.name||'').toUpperCase()||'SIN CLIENTE',
     cliCode:c&&c.code||'',cliPob:c&&c.pob||'',comercial:o.comercial||DB.cfg.comercial||'',obs:(o.obs||'').trim(),
     rows:o.lines.map(l=>{const p=BY.get(l.n),cp=p?priceOf(p,l.code):null,up=hasPr(l)?l.pr:(cp!=null&&isFinite(cp)?cp:null);
-      return{q:l.q,modelo:modOf(l),tipo:p?(p.pd||tipoOf(p)):'',n:l.n,pr:hasPr(l)?l.pr:null,cp:cp!=null&&isFinite(cp)?cp:null,up,imp:up!=null?Math.round(up*100)*l.q/100:null}}),
+      return{q:l.q,modelo:modOf(l),code:l.code,col:l.col||'',surt:!!l.surt,tipo:p?(p.pd||tipoOf(p)):'',n:l.n,pr:hasPr(l)?l.pr:null,cp:cp!=null&&isFinite(cp)?cp:null,up,imp:up!=null?Math.round(up*100)*l.q/100:null}}),
     fileOf:`PEDIDO_${slug(o.cust.name||'SIN CLIENTE')}_${iso(o.updated)}`,
     base:`Pedido_${slug(o.cust.name)}_${iso(o.updated)}_${o.num}${o.rev>1?'_REV'+o.rev:''}`};
 }
@@ -1781,7 +1781,7 @@ function makeOrderPdf(D,kind='oficina'){
   const IVA=kind==='oficina_iva';
   const OF=kind!=='cliente';
   const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'a4',compress:true});
-  d.setProperties({title:D.fileOf+(OF?(IVA?'_OFICINA_CON_IVA':'_OFICINA_SIN_IVA'):'_CLIENTE'),author:'NATHSIV TRADE S.L.',subject:'Pedido '+D.num,creator:'Nathsiv Pedidos '+APP_VER});
+  d.setProperties({title:D.fileOf+(OF?(IVA?'_OFICINA_CON_IVA':'_OFICINA'):'_CLIENTE'),author:'NATHSIV TRADE S.L.',subject:'Pedido '+D.num,creator:'Nathsiv Pedidos '+APP_VER});
   const info=[`PEDIDO ${D.num}`,D.date].concat(D.rev>1?['REVISIÓN '+D.rev]:[]);
   const hdr0=()=>pdfHeader(d,OF?(IVA?'Pedido — Uso interno · con IVA':'Pedido — Uso interno · sin IVA'):'Hoja de pedido',info);
   const hdr=()=>{let y=hdr0();d.setFont('helvetica','bold');d.setFontSize(7.6);d.setTextColor(...SOFT);d.text('CLIENTE',14,y);
@@ -1807,7 +1807,7 @@ function makeOrderPdf(D,kind='oficina'){
       return r.cp!=null?eurN(r.cp):'';
     };
     if(IVA){
-      // CON IVA: Cantidad | Modelo | Descripción | Precio sin IVA | Precio con IVA (× 1,21, a 2 decimales) | Nº catálogo
+      // CON IVA: Cantidad | Modelo | Descripción | NETO (precio unitario × 1,21, a 2 decimales) | Nº catálogo
       const ci=v=>Math.round(Math.round(v*100)*1.21)/100;
       const icell=r=>{
         if(r.pr!=null){
@@ -1816,8 +1816,8 @@ function makeOrderPdf(D,kind='oficina'){
         }
         return r.cp!=null?eurN(ci(r.cp)):'';
       };
-      const colsI=[{t:'CANT.',w:15,bold:true,size:12},{t:'MODELO',w:40,bold:true},{t:'DESCRIPCIÓN',w:53,size:8.2},{t:'PRECIO SIN IVA',w:27,align:'right'},{t:'PRECIO CON IVA',w:27,align:'right',bold:true},{t:'Nº CAT.',w:20,align:'right',color:SOFT}];
-      y=pdfTable(d,y,colsI,D.rows.map(r=>[r.q,r.modelo,r.tipo||'',pcell(r),icell(r),r.n]),{onNewPage:hdr});
+      const colsI=[{t:'CANT.',w:16,bold:true,size:12},{t:'MODELO',w:46,bold:true},{t:'DESCRIPCIÓN',w:72,size:8.4},{t:'NETO',w:28,align:'right',bold:true},{t:'Nº CAT.',w:20,align:'right',color:SOFT}];
+      y=pdfTable(d,y,colsI,D.rows.map(r=>[r.q,r.modelo,r.tipo||'',icell(r),r.n]),{onNewPage:hdr});
     }else
     y=pdfTable(d,y,cols,D.rows.map(r=>[r.q,r.modelo,r.tipo||'',pcell(r),r.n]),{onNewPage:hdr});
     if(y+16+(sp?5:0)>278){d.addPage();y=hdr()}
@@ -1826,17 +1826,6 @@ function makeOrderPdf(D,kind='oficina'){
     if(sp){d.text(`${npr} precio${npr>1?'s':''} pactado${npr>1?'s':''}`,193,y+8.4,{align:'right'})}
     y+=12;
     if(sp){d.setFont('helvetica','normal');d.setFontSize(7.8);d.setTextColor(...SOFT);d.text('Precio pactado con el cliente: el de catálogo aparece tachado y el nuevo, en rojo.',14,y+4.5);y+=4.5}
-    if(IVA){
-      // Desglose: subtotal sin IVA, IVA 21 % y total (subtotal × 1,21) · cantidades × precio (pactado si lo hay)
-      const T=ivaTotals(D);if(y+34>278){d.addPage();y=hdr()}
-      const x0=118,x1=196;y+=5;
-      const row=(k,v,b)=>{d.setFont('helvetica',b?'bold':'normal');d.setFontSize(b?11:9.6);d.setTextColor(...INK);d.text(k,x0+3,y+5);d.text(v,x1-3,y+5,{align:'right'});y+=b?9:7};
-      d.setDrawColor(...LINE);d.setLineWidth(0.3);
-      row('Subtotal sin IVA',eurN(T.sub));d.line(x0,y,x1,y);
-      row('IVA (21 %)',eurN(T.iva));
-      d.setFillColor(...NAVY);d.rect(x0,y,x1-x0,9,'F');d.setFont('helvetica','bold');d.setFontSize(11);d.setTextColor(255);d.text('TOTAL CON IVA',x0+3,y+6.2);d.text(eurN(T.total),x1-3,y+6.2,{align:'right'});y+=9;
-      if(T.sinPrecio){y+=1;d.setFont('helvetica','normal');d.setFontSize(7.8);d.setTextColor(...RED);d.text(`${T.sinPrecio} artículo${T.sinPrecio>1?'s':''} sin precio no incluido${T.sinPrecio>1?'s':''} en el total.`,x1,y+4,{align:'right'});y+=5}
-    }
   }else if(sp){
     // Cliente con precios pactados: solo el precio nuevo en los artículos modificados; nunca el original
     y=pdfTable(d,y,[{t:'CANTIDAD',w:20,bold:true,size:12},{t:'MODELO',w:48,bold:true},{t:'DESCRIPCIÓN',w:60,size:8.8},{t:'PRECIO',w:26,align:'right',bold:true},{t:'Nº CATÁLOGO',w:28,align:'right',color:SOFT}],
@@ -1847,6 +1836,42 @@ function makeOrderPdf(D,kind='oficina'){
   }
   y=pdfObs(d,y,D.obs,hdr);
   pdfFooters(d,`NATHSIV TRADE S.L. · ${OF?(IVA?'Uso interno · con IVA · ':'Uso interno · '):''}Pedido ${D.num}${D.rev>1?' · Revisión '+D.rev:''} · ${D.cliente}`);
+  return d.output('blob');
+}
+
+/* ============================ ALBARÁN (estilo MIDI 2813) ============================
+   Letra monoespaciada · nombre del cliente arriba a la derecha en todas las páginas · cabecera de columnas en recuadro ·
+   COD. ARTIC. | UNIDADES | CONCEPTO | PREC.UNIT. | TOTAL · al final: importe bruto, base imponible, % IVA, importe IVA y total. */
+function makeAlbaranPdf(D){
+  const {jsPDF}=window.jspdf;const d=new jsPDF({unit:'mm',format:'a4',compress:true});
+  d.setProperties({title:D.fileOf+'_ALBARAN',author:'NATHSIV TRADE S.L.',subject:'Albarán · pedido '+D.num,creator:'Nathsiv Pedidos '+APP_VER});
+  const FS=7.6,LH=3.9,X0=10.5,X1=189,TOP=84,BOT=240,f2=v=>(Math.round(v*100)/100).toFixed(2);
+  d.setTextColor(0);d.setDrawColor(0);d.setLineWidth(0.3);
+  const head=()=>{
+    d.setFont('courier','normal');d.setFontSize(FS);
+    d.line(134,40,191,40);d.text(d.splitTextToSize(D.cliente,56).slice(0,2),134,45.2,{lineHeightFactor:1.25});d.line(134,52,191,52);
+    d.rect(X0,66,X1-X0,9);
+    d.text('COD. ARTIC.',13,71.6);d.text('UNIDADES',38.5,71.6);d.text('CONCEPTO',65,71.6);d.text('PREC.UNIT.',119,71.6);d.text('TOTAL',172,71.6);
+    return TOP};
+  let y=head();
+  const rows=D.rows.map(r=>{
+    const con=[(r.tipo||'').toUpperCase(),r.col?r.col.toUpperCase():'',r.surt?'SURTIDO':''].filter(Boolean).join(' ');
+    return{code:r.code||r.modelo,q:r.q,con:d.splitTextToSize(con||'—',50),up:r.up,tot:r.up!=null?Math.round(r.up*100)*r.q/100:null}});
+  for(const r of rows){
+    const h=r.con.length*LH;if(y+h>BOT){d.addPage();y=head()}
+    d.setFont('courier','normal');d.setFontSize(FS);
+    d.text(String(r.code),X0,y);d.text(f2(r.q),52,y,{align:'right'});d.text(r.con,65,y,{lineHeightFactor:LH/(FS*0.3528)});
+    if(r.up!=null){d.text(f2(r.up),134,y,{align:'right'});d.text(f2(r.tot),186.5,y,{align:'right'})}
+    y+=h;
+  }
+  if(D.obs){const o=d.splitTextToSize('Observaciones: '+D.obs.replace(/\s+/g,' '),X1-X0);y+=LH;for(const ln of o){if(y>BOT){d.addPage();y=head()}d.text(ln,X0,y);y+=LH}}
+  // totales: cantidades × precio (pactado si lo hay), cada línea redondeada al céntimo; IVA 21 %
+  const T=ivaTotals(D);if(y>BOT-2){d.addPage();head()}
+  const ty=247;d.line(X0,ty,X1,ty);
+  d.text('IMPORTE  BRUTO',X0,ty+4.2);d.text('BASE IMPONIBLE',76,ty+4.2,{align:'right'});d.text('% IVA',88,ty+4.2,{align:'right'});d.text('IMPORTE IVA',109,ty+4.2,{align:'right'});d.text('TOTAL  ALBARAN',X1,ty+4.2,{align:'right'});
+  d.text(f2(T.sub),30,ty+8.2,{align:'right'});d.text(f2(T.sub),76,ty+8.2,{align:'right'});d.text('21.00',88,ty+8.2,{align:'right'});d.text(f2(T.iva),109,ty+8.2,{align:'right'});d.text(f2(T.total),X1,ty+8.2,{align:'right'});
+  d.line(X0,ty+11,X1,ty+11);
+  if(T.sinPrecio){d.text(`${T.sinPrecio} artículo${T.sinPrecio>1?'s':''} sin precio no incluido${T.sinPrecio>1?'s':''} en el total.`,X0,ty+15)}
   return d.output('blob');
 }
 
@@ -1962,8 +1987,8 @@ async function openDocs(o){
 }
 function docOptions(o,opt={}){
   const RO=!!opt.ro;const D=docData(o),api=!!DB.cfg.api&&!RO;
-  const F={oficina:D.fileOf+'_OFICINA_SIN_IVA.pdf',oficina_iva:D.fileOf+'_OFICINA_CON_IVA.pdf',cliente:D.fileOf+'_CLIENTE.pdf'};const SP=D.rows.some(r=>r.pr!=null);const blobs={};let xls=null;
-  const mk=k=>{if(!blobs[k])blobs[k]=makeOrderPdf(D,k);return blobs[k]};
+  const F={oficina:D.fileOf+'_OFICINA.pdf',oficina_iva:D.fileOf+'_OFICINA_CON_IVA.pdf',cliente:D.fileOf+'_CLIENTE.pdf',albaran:D.fileOf+'_ALBARAN.pdf'};const SP=D.rows.some(r=>r.pr!=null);const blobs={};let xls=null;
+  const mk=k=>{if(!blobs[k])blobs[k]=k==='albaran'?makeAlbaranPdf(D):makeOrderPdf(D,k);return blobs[k]};
   const mkX=()=>{if(!xls)xls=makeOrderXlsx(D);return xls};
   const d=dialog(`<div class="dh"><h3>Pedido ${esc(o.num)}${o.rev>1?' · Revisión '+o.rev:''}${RO?' · versión guardada':''}</h3><span class="pill ${o.status}" id="dSt">${o.status}</span><button class="btn sm ico ghost" data-close aria-label="Cerrar">${ICON.x}</button></div>
   <div class="db" id="dBody"></div>`,{wide:true});
@@ -1971,9 +1996,10 @@ function docOptions(o,opt={}){
   const home=()=>{
     $('dBody').innerHTML=`<div class="small muted" style="margin:0 0 10px">${esc(D.cliente)} · ${esc(D.date)} · ${D.rows.length} artículos. Elige qué documento quieres:</div>
     <div class="docopts">
-      <button class="dopt of" id="oOf"><span class="di">${DOCICO.of}</span><span><b>PDF Oficina SIN IVA</b><small>Todos los precios · los pactados, en rojo · uso interno</small></span><span class="dtag pr">USO INTERNO</span></button>
-      <button class="dopt of" id="oOfI"><span class="di">${DOCICO.of}</span><span><b>PDF Oficina CON IVA</b><small>Igual que el anterior + subtotal, IVA (21 %) y total con IVA</small></span><span class="dtag pr">USO INTERNO</span></button>
+      <button class="dopt of" id="oOf"><span class="di">${DOCICO.of}</span><span><b>PDF Oficina</b><small>Todos los precios · los pactados, en rojo · uso interno</small></span><span class="dtag pr">USO INTERNO</span></button>
       <button class="dopt cl" id="oCl"><span class="di">${DOCICO.cl}</span><span><b>PDF Cliente</b><small>${SP?'Para el cliente · solo el precio pactado de los artículos modificados':'Para entregar al cliente · sin precios'}</small></span><span class="dtag np">${SP?'PRECIOS PACTADOS':'SIN PRECIOS'}</span></button>
+      <button class="dopt of" id="oOfI"><span class="di">${DOCICO.of}</span><span><b>PDF Oficina CON IVA</b><small>Precio NETO de cada artículo (precio × 1,21)</small></span><span class="dtag pr">USO INTERNO</span></button>
+      <button class="dopt cl" id="oAl"><span class="di">${DOCICO.cl}</span><span><b>Albarán</b><small>Unidades, concepto, precio y total · base imponible, IVA (21 %) y total del albarán</small></span><span class="dtag np">ALBARÁN</span></button>
     </div>
     <div class="docbtns" style="margin-top:10px">
       <button class="btn" id="dTxt">${ICON.copy}Copiar texto</button>
@@ -1983,7 +2009,7 @@ function docOptions(o,opt={}){
     <div class="row" style="margin:12px 0 14px"><span class="small muted">Estado:</span><div class="seg" id="dStSeg">${STATUSES.map(s=>`<button data-s="${s}" aria-pressed="${o.status===s}">${s}</button>`).join('')}</div></div>`}
     <div class="small muted" style="margin-bottom:6px">Vista previa · PDF Cliente</div>
     ${previewSheet(D)}`;
-    $('oOf').onclick=()=>pdfStep('oficina');$('oOfI').onclick=()=>pdfStep('oficina_iva');$('oCl').onclick=()=>pdfStep('cliente');
+    $('oOf').onclick=()=>pdfStep('oficina');$('oOfI').onclick=()=>pdfStep('oficina_iva');$('oCl').onclick=()=>pdfStep('cliente');$('oAl').onclick=()=>pdfStep('albaran');
     $('dTxt').onclick=async()=>{try{await navigator.clipboard.writeText(orderText(o));toast('Texto copiado')}catch(e){toast('No se pudo copiar',{bad:1})}};
     if($('dSend'))$('dSend').onclick=async()=>{$('dSend').disabled=true;await sendOrder(o,{pdf:mk('oficina'),xls:mkX(),D});$('dSend').disabled=false;refresh()};
     qsa('#dStSeg button').forEach(b=>b.onclick=async()=>{const s=b.dataset.s;
@@ -1993,8 +2019,8 @@ function docOptions(o,opt={}){
   };
   const pdfStep=k=>{
     let blob;try{blob=mk(k)}catch(e){console.error(e);toast('No se pudo crear el PDF',{bad:1});return}
-    const name=F[k],OF=k!=='cliente',file=toFile(blob,name,PDFT);
-    const LBL=k==='oficina_iva'?'PDF Oficina CON IVA':k==='oficina'?'PDF Oficina SIN IVA':'PDF Cliente',CLS=OF?'of':'cl',TAG=`<div class="dtag ${OF?'pr':'np'}" style="margin:4px 0">${OF?(k==='oficina_iva'?'CON PRECIOS E IVA · USO INTERNO':'CON PRECIOS · USO INTERNO'):(SP?'PRECIOS PACTADOS · PARA EL CLIENTE':'SIN PRECIOS · PARA EL CLIENTE')}</div>`;
+    const name=F[k],OF=k==='oficina'||k==='oficina_iva',AL=k==='albaran',file=toFile(blob,name,PDFT);
+    const LBL=k==='oficina_iva'?'PDF Oficina CON IVA':k==='oficina'?'PDF Oficina':AL?'Albarán':'PDF Cliente',CLS=OF?'of':'cl',TAG=`<div class="dtag ${OF?'pr':'np'}" style="margin:4px 0">${OF?(k==='oficina_iva'?'PRECIO NETO CON IVA · USO INTERNO':'CON PRECIOS · USO INTERNO'):AL?'ALBARÁN · CON PRECIOS E IVA':(SP?'PRECIOS PACTADOS · PARA EL CLIENTE':'SIN PRECIOS · PARA EL CLIENTE')}</div>`;
     const can=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
     let shareP=null;if(can)shareP=shareFiles([file],`Pedido ${D.num} · ${D.cliente}`);else download(blob,name);
     $('dBody').innerHTML=`<button class="btn sm ghost" id="pBack">${DOCICO.back}Volver a las opciones</button>
