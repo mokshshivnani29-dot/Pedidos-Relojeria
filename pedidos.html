@@ -989,7 +989,7 @@ window.__P=[{"num":1,"code":"LR03TOPK20","codes":["LR03TOPK20"],"var":[],"desc":
    ===================================================================== */
 'use strict';
 (()=>{
-const APP_VER='5.11.0';
+const APP_VER='5.12.0';
 const STATUSES=['Borrador','Pendiente','Enviado','Recibido','Preparado'];
 
 /* ============================ 1. UTILIDADES ============================ */
@@ -1806,6 +1806,19 @@ function makeOrderPdf(D,kind='oficina'){
       }
       return r.cp!=null?eurN(r.cp):'';
     };
+    if(IVA){
+      // CON IVA: Cantidad | Modelo | Descripción | Precio sin IVA | Precio con IVA (× 1,21, a 2 decimales) | Nº catálogo
+      const ci=v=>Math.round(Math.round(v*100)*1.21)/100;
+      const icell=r=>{
+        if(r.pr!=null){
+          if(r.cp!=null&&Math.abs(r.cp-r.pr)>0.004)return{lines:[eurN(ci(r.cp)),eurN(ci(r.pr))],strike:[0],color:RED};
+          return{lines:[eurN(ci(r.pr))],color:RED};
+        }
+        return r.cp!=null?eurN(ci(r.cp)):'';
+      };
+      const colsI=[{t:'CANT.',w:15,bold:true,size:12},{t:'MODELO',w:40,bold:true},{t:'DESCRIPCIÓN',w:53,size:8.2},{t:'PRECIO SIN IVA',w:27,align:'right'},{t:'PRECIO CON IVA',w:27,align:'right',bold:true},{t:'Nº CAT.',w:20,align:'right',color:SOFT}];
+      y=pdfTable(d,y,colsI,D.rows.map(r=>[r.q,r.modelo,r.tipo||'',pcell(r),icell(r),r.n]),{onNewPage:hdr});
+    }else
     y=pdfTable(d,y,cols,D.rows.map(r=>[r.q,r.modelo,r.tipo||'',pcell(r),r.n]),{onNewPage:hdr});
     if(y+16+(sp?5:0)>278){d.addPage();y=hdr()}
     d.setFillColor(...NAVY);d.rect(14,y+2,182,10,'F');d.setFont('helvetica','bold');d.setFontSize(9);d.setTextColor(255);
