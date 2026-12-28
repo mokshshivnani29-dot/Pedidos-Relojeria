@@ -236,6 +236,15 @@ textarea.in{min-height:84px;resize:vertical;line-height:1.45}
 .seg button{white-space:nowrap;border:0;background:none;border-radius:7px;padding:6px 10px;font-size:13px;font-weight:600;color:var(--ink2)}
 .seg button[aria-pressed=true]{background:var(--navy2);color:#fff}
 .list{display:grid;gap:8px}
+.hit{display:flex;align-items:center;gap:14px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;transition:border-color .12s}
+.hit:hover{border-color:var(--line2,var(--line))}
+.hm{flex:1;min-width:0}.hn{font-weight:650;font-size:15.5px;line-height:1.25;overflow-wrap:anywhere}.hd{font-size:13.5px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+.hb{display:flex;gap:6px;flex:none}.hb .btn{white-space:nowrap}.hb .btn svg{width:15px;height:15px}.hb .hdel{color:var(--bad)}
+#hlist{gap:8px}
+@media (max-width:760px){.hit{flex-direction:column;align-items:stretch;gap:10px;padding:12px}.hb{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.hb .btn{min-height:42px;padding:0 4px;font-size:13px;justify-content:center}}
+@media (max-width:760px){#v-historial>.row:first-child{flex-wrap:wrap;gap:8px}#v-historial>.row:first-child .title{flex:1 1 100%}#v-historial>.row:first-child .sp{display:none}#bExp,#bTrash{flex:1;justify-content:center;min-height:44px}}
+@media (max-width:400px){.hb .btn svg{display:none}.hb .btn{font-size:12px}}
+@media (max-width:430px){.hit{gap:8px;padding:10px 12px}.hb{gap:5px}.hb .btn{min-height:44px;font-size:12.5px;line-height:1.15;white-space:normal;text-align:center;padding:0 3px;gap:4px}.hb .btn svg{width:13px;height:13px}}
 .item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;transition:border-color .12s}
 .item:hover{border-color:var(--line2)}
 .item .t1{font-weight:700;font-size:15px;overflow-wrap:anywhere}
@@ -409,7 +418,7 @@ dialog::backdrop{background:rgba(9,15,35,.55);backdrop-filter:blur(2px)}
       <div class="card pad">
         <div class="ohead">
           <div class="cli-wrap">
-            <div class="row" style="margin-bottom:6px"><span class="onum" id="onum">—</span><span class="pill" id="ost">Borrador</span><span class="pill rev" id="orev" hidden></span><span class="sp"></span>
+            <div class="row" style="margin-bottom:6px"><span class="onum" id="onum">—</span><span class="pill" id="ost">Borrador</span><span class="pill rev" id="orev" hidden></span><button class="btn sm ghost" id="bVer" hidden></button><span class="sp"></span>
               <button class="btn sm ghost" id="bDrafts" title="Borradores abiertos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Borradores <b id="ndr">0</b></button>
             </div>
             <input class="in cli-in" id="cli" placeholder="Nombre del cliente" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Cliente">
@@ -994,7 +1003,7 @@ window.__P=[{"num":1,"code":"LR03TOPK20","codes":["LR03TOPK20"],"var":[],"desc":
    ===================================================================== */
 'use strict';
 (()=>{
-const APP_VER='5.14.0';
+const APP_VER='5.15.0';
 const STATUSES=['Borrador','Pendiente','Enviado','Recibido','Preparado'];
 
 /* ============================ 1. UTILIDADES ============================ */
@@ -1569,7 +1578,7 @@ function renderSummary(){
 function renderOrder(){
   const o=cur();
   $('onum').textContent=o.num;$('ost').textContent=o.status;$('ost').className='pill '+o.status;
-  $('orev').hidden=o.rev<2;$('orev').textContent='REVISIÓN '+o.rev;
+  $('orev').hidden=o.rev<2;$('orev').textContent='REVISIÓN '+o.rev;{const nv=(o.versions||[]).length,bv=$('bVer');bv.hidden=!nv;bv.textContent='Versiones ('+nv+')';bv.onclick=()=>versionsDialog(o)}
   if(document.activeElement!==$('cli'))$('cli').value=o.cust.name||'';
   if(document.activeElement!==$('obs'))$('obs').value=o.obs||'';
   $('osaved').textContent='Guardado';renderCliInfo();renderLines();
@@ -2104,11 +2113,11 @@ function renderHistory(){
   $('hst').innerHTML=['Todos',...STATUSES].map(s=>`<button data-s="${s}" aria-pressed="${HST===s}">${s}</button>`).join('');
   qsa('#hst button').forEach(b=>b.onclick=()=>{HST=b.dataset.s;renderHistory()});
   $('ntr').textContent=DB.orders.filter(o=>o.deleted).length;
-  const L=live().filter(o=>(HST==='Todos'||o.status===HST)&&orderMatches(o,$('hq').value)).sort((a,b)=>b.updated-a.updated);
+  const odate=o=>o.created||o.updated||0;
+  const L=live().filter(o=>(HST==='Todos'||o.status===HST)&&orderMatches(o,$('hq').value)).sort((a,b)=>odate(b)-odate(a)||(b.updated||0)-(a.updated||0));
   const LIM=$('hq').value.trim()?600:300;
-  $('hlist').innerHTML=L.slice(0,LIM).map(o=>{const nv=(o.versions||[]).length,sub=o.lines.length?ivaTotals(docData(o)).sub:0;return `<div class="item"><div><div class="t1">${esc(o.cust.name||'Sin cliente')} <span class="pill ${o.status}">${o.status}</span>${o.rev>1?` <span class="pill rev">REV ${o.rev}</span>`:''}${o.sync&&o.sync.state==='queued'?' <span class="pill Pendiente">En cola</span>':''}</div>
-  <div class="t2">${esc(o.num)} · ${ftime(o.updated)} · ${o.lines.length} art. · ${units(o)} uds${sub?' · '+eur(sub)+' sin IVA':''}${o.comercial?' · '+esc(o.comercial):''}</div></div>
-  <div class="row"><button class="btn sm" data-a="open" data-id="${o.id}">Abrir / editar</button><button class="btn sm" data-a="docs" data-id="${o.id}">${ICON.dl}PDF</button>${nv?`<button class="btn sm" data-a="ver" data-id="${o.id}">Versiones (${nv})</button>`:''}<button class="btn sm" data-a="dup" data-id="${o.id}">Duplicar</button><button class="btn sm ico ghost" data-a="del" data-id="${o.id}" aria-label="Eliminar">${ICON.trash}</button></div></div>`}).join('')||($('hq').value.trim()?'<div class="empty"><b>Sin resultados</b>Prueba con otro cliente, fecha, número o modelo.</div>':'<div class="empty"><b>No hay pedidos</b>Los pedidos aparecen aquí en cuanto empiezas uno.</div>');
+  $('hlist').innerHTML=L.slice(0,LIM).map(o=>`<div class="hit"><div class="hm"><div class="hn">${esc(o.cust.name||'Sin cliente')}</div><div class="hd">${new Date(odate(o)).toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'numeric'})}</div></div>
+  <div class="hb"><button class="btn sm" data-a="open" data-id="${o.id}">Abrir / editar</button><button class="btn sm" data-a="docs" data-id="${o.id}">${ICON.dl}PDF</button><button class="btn sm" data-a="dup" data-id="${o.id}">Duplicar</button><button class="btn sm hdel" data-a="del" data-id="${o.id}">${ICON.trash}Eliminar</button></div></div>`).join('')||($('hq').value.trim()?'<div class="empty"><b>Sin resultados</b>Prueba con otro cliente, fecha, número o modelo.</div>':'<div class="empty"><b>No hay pedidos</b>Los pedidos aparecen aquí en cuanto empiezas uno.</div>');
   if(L.length>LIM)$('hlist').insertAdjacentHTML('beforeend',`<div class="small muted" style="text-align:center;padding:10px">Se muestran ${LIM} de ${L.length}. Usa el buscador para encontrar los demás.</div>`);
   syUI();
 }
